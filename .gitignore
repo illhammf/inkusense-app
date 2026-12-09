@@ -1,0 +1,109 @@
+# ==========================================
+# FLUTTER / DART
+# ==========================================
+.dart_tool/
+.packages
+.pub/
+.pub-cache/
+build/
+coverage/
+
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Generated Flutter files
+**/GeneratedPluginRegistrant.*
+
+# ==========================================
+# ENVIRONMENT / SECRETS
+# ==========================================
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# IDE / EDITOR
+# ==========================================
+.idea/
+*.iml
+.vscode/
+
+# ==========================================
+# ANDROID
+# ==========================================
+android/.gradle/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/app/.cxx/
+android/key.properties
+
+# Signing keys
+*.jks
+*.keystore
+
+# ==========================================
+# IOS
+# ==========================================
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/.last_build_id
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+
+# ==========================================
+# MACOS
+# ==========================================
+macos/Pods/
+macos/Flutter/GeneratedPluginRegistrant.swift
+
+# ==========================================
+# WINDOWS
+# ==========================================
+windows/flutter/ephemeral/
+
+# ==========================================
+# LINUX
+# ==========================================
+linux/flutter/ephemeral/
+
+# ==========================================
+# NODE.JS (IF USED)
+# ==========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# ==========================================
+# LOGS / TEMPORARY FILES
+# ==========================================
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# ==========================================
+# OPERATING SYSTEM
+# ==========================================
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+
+# ==========================================
+# TEST / COVERAGE OUTPUT
+# ==========================================
+test-results/
+lcov.info
+
+# ==========================================
+# LOCAL BACKUP
+# ==========================================
+*.bak
+*.backup
+*.old

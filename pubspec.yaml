@@ -1,0 +1,69 @@
+
+name: inkusense
+description: Aplikasi InkuSense
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Audio dan alarm
+  alarm: ^5.4.1
+  audioplayers: ^6.5.1
+  flutter_ringtone_player: ^4.0.0+4
+  flutter_tts: ^4.2.3
+  record: ^6.2.1
+
+  # Kamera dan machine learning
+  camera: ^0.11.3
+  tflite_flutter: ^0.12.1
+  hand_landmarker:
+    path: plugins/hand_landmarker
+
+  # File dan penyimpanan
+  file_picker: ^10.3.10
+  path: ^1.9.1
+  path_provider: ^2.1.5
+  shared_preferences: ^2.5.3
+  sqflite: ^2.4.2
+
+  # Koneksi dan backend
+  connectivity_plus: ^6.1.5
+  supabase_flutter: ^2.15.4
+  google_sign_in: ^6.2.2
+  url_launcher: ^6.3.2
+
+  # Permission dan notifikasi
+  permission_handler: ^12.0.1
+  flutter_local_notifications: ^19.5.0
+  timezone: ^0.10.1
+
+  # Tampilan dan komponen
+  cached_network_image: ^3.4.1
+  flutter_animate: ^4.5.2
+  google_fonts: ^6.3.2
+  provider: ^6.1.5
+
+  # Konfigurasi environment
+  flutter_dotenv: ^5.2.1
+
+  # Speech recognition
+  speech_to_text: ^7.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/audio/
+    - assets/images/
+    - assets/ml/
