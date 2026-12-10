@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/profile_service.dart';
-import 'auth/login_screen.dart';
+import '../services/auth_error_message.dart';
+import '../utils/auth_validators.dart';
 
 class KeamananAkunScreen extends StatefulWidget {
   const KeamananAkunScreen({super.key});
@@ -31,7 +32,7 @@ class _KeamananAkunScreenState extends State<KeamananAkunScreen> {
             const Text('Ubah Password', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF333333))),
             const SizedBox(height: 24),
             TextFormField(controller: newPwCtrl, obscureText: true,
-              validator: (v) { if (v == null || v.length < 6) return 'Minimal 6 karakter'; return null; },
+              validator: validateNewPassword,
               decoration: _inputDecor('Password Baru', Icons.lock_outline)),
             const SizedBox(height: 16),
             TextFormField(controller: confirmCtrl, obscureText: true,
@@ -45,7 +46,7 @@ class _KeamananAkunScreenState extends State<KeamananAkunScreen> {
                 try {
                   await _profileService.updatePassword(newPwCtrl.text.trim());
                   if (ctx.mounted) { Navigator.pop(ctx); _showSuccess('Password berhasil diubah!'); }
-                } catch (e) { _showError('Gagal mengubah password: $e'); }
+                } catch (e) { _showError('Gagal mengubah password. ${authErrorMessage(e)}'); }
                 set(() => saving = false);
               },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2C74E3), foregroundColor: Colors.white,
@@ -73,10 +74,18 @@ class _KeamananAkunScreenState extends State<KeamananAkunScreen> {
     ));
     if (confirm == true) {
       setState(() => _isProcessing = true);
+      // Diambil lebih dulu: bila sesi berakhir, listener di main.dart pindah ke
+      // layar login dan layar ini sudah tidak ada saat error perlu ditampilkan.
+      final messenger = ScaffoldMessenger.of(context);
       try {
         await _profileService.deleteAccount();
-        if (mounted) Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (r) => false);
-      } catch (e) { _showError('$e'); }
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: const Color(0xFFE53935),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
       if (mounted) setState(() => _isProcessing = false);
     }
   }

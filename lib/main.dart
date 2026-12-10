@@ -1,16 +1,22 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:alarm/alarm.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'constants/app_constants.dart';
 import 'screens/splash_screen.dart';
 import 'screens/alarm_ring_screen.dart';
+import 'screens/auth/login_screen.dart';
 import 'services/notification_service.dart';
 import 'services/jadwal_service.dart';
 import 'services/backend_status.dart';
 import 'services/supabase_service.dart';
+import 'services/auth_local_storage.dart';
+import 'services/auth_session_listener.dart';
 
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -93,10 +99,33 @@ class InkuSenseApp extends StatefulWidget {
 }
 
 class _InkuSenseAppState extends State<InkuSenseApp> {
+  StreamSubscription<AuthState>? _authSubscription;
+
   @override
   void initState() {
     super.initState();
     _listenToAlarms();
+    SharedPreferences.getInstance().then(AuthLocalStorage.removeLegacyPassword);
+
+    if (BackendStatus.isSupabaseAvailable) {
+      _authSubscription = listenForSignOut(
+        SupabaseService().authStateChanges,
+        _showLogin,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _showLogin() {
+    navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
   }
 
   void _listenToAlarms() {

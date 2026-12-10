@@ -89,3 +89,57 @@ Tidak diubah: skema database, desain UI, alur login/register, dependency, `pubsp
 
 ### Rekomendasi tahap berikutnya
 Perbaiki C-02 (password teks biasa) sebelum akun asli dipakai untuk pengujian. Tidak membutuhkan akses dashboard.
+
+## 2026-12-10 — Tahap 02: Keamanan autentikasi & manajemen sesi
+
+### Tujuan
+Memperbaiki C-02 dan memastikan sesi, logout, serta mode offline berperilaku aman.
+
+### Perubahan dan alasan
+
+| File | Perubahan | Alasan |
+|---|---|---|
+| `services/auth_local_storage.dart` (baru) | hanya email diingat; hapus `saved_password` | C-02 |
+| `utils/auth_validators.dart` (baru) | validasi form | Pesan validasi jelas |
+| `services/auth_error_message.dart` (baru) | pemetaan error | Tanpa detail internal |
+| `services/auth_session_listener.dart` (baru), `main.dart` | pantau `signedOut`; migrasi password saat start | Status UI selaras dengan sesi |
+| `services/auth_service.dart` | urutan sign-out; guard Google; error tidak dibungkus ulang | Kegagalan Google tidak menahan logout |
+| `services/profile_service.dart` | akhiri sesi setelah hapus akun; tahan error sign-out saat gagal | Sesi akun terhapus tetap tersimpan |
+| `screens/auth/login_screen.dart`, `register_screen.dart` | validasi, loading, cegah submit ganda | Spesifikasi tahap |
+| `screens/profile_screen.dart`, `keamanan_akun_screen.dart` | navigasi diserahkan ke listener; pesan ramah | Satu jalur logout |
+| `test/auth/`, `test/support/` (baru) | test autentikasi | Pencegah regresi |
+
+Tidak diubah: desain UI, database/RLS, dependency, `pubspec.lock`, Gradle, manifest, `.env`.
+
+### Keputusan keamanan
+- Tidak ada penyimpanan token atau password buatan sendiri.
+- Password lama dihapus, bukan dienkripsi.
+- Data lokal lain tidak dihapus saat logout (M-06 ditunda).
+- `allowBackup` tidak diubah tanpa persetujuan (M-13).
+
+### Pengujian
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Test auth sebelum perbaikan | 9 dari 10 gagal sesuai cacat yang ada (pemulihan sesi sudah lulus) |
+| Test hapus akun sebelum perbaikan | Jalur berhasil dan jalur offline gagal sesuai dugaan |
+| `flutter pub get` | Berhasil; `pubspec.lock` tidak berubah |
+| `flutter test` | 47/47 lulus |
+| `flutter analyze` | 57 `info`, 0 error, 0 warning (sama dengan baseline) |
+| Build APK | Tidak dijalankan pada tahap ini |
+| Perangkat/emulator | Tidak dijalankan: tidak ada perangkat |
+| Project Supabase asli | Tidak diuji; test memakai server HTTP palsu |
+
+Test layar mengabaikan overflow tata letak dan assertion `ListTile background color` (muncul di Profil); periksa tampilannya di perangkat.
+
+### Dibutuhkan dari pemilik proyek (NEEDS USER ACTION)
+1. Aktifkan provider Email; tentukan "Confirm email" dan Site URL.
+2. Aktifkan Anonymous sign-ins untuk mode tamu.
+3. Google: aktifkan provider, isi `GOOGLE_WEB_CLIENT_ID`, buat OAuth client Android dengan SHA-1.
+4. Siapkan RPC `delete_user_account` (bersama skema dan RLS, Tahap 03).
+5. Uji di perangkat: register, login, tutup-buka aplikasi, logout.
+
+### Rekomendasi tahap berikutnya
+Tahap 03: skema database dan RLS.
+
+Tidak ada commit, push, atau staging.

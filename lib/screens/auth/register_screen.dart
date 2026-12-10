@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/auth_error_message.dart';
 import '../../services/auth_service.dart';
+import '../../utils/auth_validators.dart';
 import '../home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -43,7 +44,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _register() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
     try {
@@ -84,13 +85,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
           );
         }
       }
-    } on AuthException catch (e) {
-      if (mounted) {
-        _showErrorDialog(e.message);
-      }
     } catch (e) {
       if (mounted) {
-        _showErrorDialog(e.toString());
+        _showErrorDialog(authErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -98,6 +95,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _loginGoogle() async {
+    if (_isLoading) return;
+
     setState(() => _isLoading = true);
     try {
       final response = await _authService.signInWithGoogle();
@@ -107,7 +106,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showErrorDialog('Gagal daftar dengan Google: $e');
+        _showErrorDialog(authErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -211,19 +210,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 controller: _emailController,
                                 label: 'Email',
                                 keyboardType: TextInputType.emailAddress,
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Email tidak boleh kosong';
-                                  }
-                                  // Validasi format email yang benar (harus ada @, domain, dan ekstensi)
-                                  final emailRegex = RegExp(
-                                    r'^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$',
-                                  );
-                                  if (!emailRegex.hasMatch(val.trim())) {
-                                    return 'Format email tidak valid (contoh: nama@gmail.com)';
-                                  }
-                                  return null;
-                                },
+                                validator: validateEmail,
                               ),
                               const SizedBox(height: 20),
                               _FormField(
@@ -231,15 +218,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 label: 'Password',
                                 keyboardType: TextInputType.visiblePassword,
                                 isPassword: true,
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Password tidak boleh kosong';
-                                  }
-                                  if (val.length < 6) {
-                                    return 'Password minimal 6 karakter';
-                                  }
-                                  return null;
-                                },
+                                validator: validateNewPassword,
                               ),
                               const SizedBox(height: 28),
                               

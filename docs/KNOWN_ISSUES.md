@@ -1,6 +1,6 @@
 # InkuSense — Known Issues
 
-Terakhir diperbarui: 2026-12-10 (Tahap 01). Berstatus **OPEN** kecuali disebut lain. Nomor baris merujuk kode saat audit Tahap 00.
+Terakhir diperbarui: 2026-12-10 (Tahap 02). Berstatus **OPEN** kecuali disebut lain. Nomor baris merujuk kode saat audit Tahap 00.
 
 **Keyakinan:**
 - **Terbukti** = terlihat langsung di source/konfigurasi/output tool (belum tentu direproduksi di perangkat).
@@ -15,12 +15,11 @@ Terakhir diperbarui: 2026-12-10 (Tahap 01). Berstatus **OPEN** kecuali disebut l
 - **Belum diverifikasi:** koneksi dan login ke project Supabase asli (**BLOCKED**: kredensial dan perangkat).
 - **Konsekuensi:** build gagal bila `.env` tidak ada; jalankan `cp .env.example .env`.
 
-### C-02 — Password disimpan sebagai teks biasa dan terisi ulang setelah logout
-- **Lokasi:** `lib/screens/auth/login_screen.dart:28-40, 72-74`
-- **Penyebab:** `saved_password` ditulis ke SharedPreferences; tidak dihapus saat logout; `android:allowBackup` tidak diset (default aktif, sehingga data dapat ikut backup).
-- **Dampak:** Siapa pun yang memegang perangkat dapat masuk lagi setelah logout; password dapat terbaca dari data aplikasi/backup.
-- **Keyakinan:** Terbukti.
-- **Rekomendasi:** hapus penyimpanan password (session Supabase sudah persisten) dan hapus nilai lama saat aplikasi dibuka; pertimbangkan `allowBackup="false"`.
+### C-02 — Password disimpan sebagai teks biasa dan terisi ulang setelah logout — ✅ RESOLVED (Tahap 02)
+- **Penyebab:** `login_screen.dart` menulis `saved_password` ke SharedPreferences dan mengisi ulang kolom password setelah logout.
+- **Perbaikan:** password tidak lagi ditulis di mana pun; nilai lama dihapus saat aplikasi dibuka dan saat layar login dibuka; hanya email yang diingat. Data lain tidak disentuh.
+- **Verifikasi:** test (`test/auth/`) membuktikan nilai lama terhapus, tidak ada nilai preferensi yang memuat password setelah login, dan kolom password kosong setelah logout.
+- **Belum diverifikasi:** pada perangkat asli. Migrasi berjalan saat pengguna membuka versi baru; salinan di backup Android lama tidak dapat dihapus dari aplikasi (lihat M-13).
 
 ## HIGH
 
@@ -49,11 +48,13 @@ Terakhir diperbarui: 2026-12-10 (Tahap 01). Berstatus **OPEN** kecuali disebut l
 - **Dampak:** Anak/caregiver tidak diingatkan pada hari berikutnya.
 - **Keyakinan:** Terbukti dari logika kode; perlu konfirmasi di perangkat.
 
-### H-05 — Hapus akun dapat menghapus sebagian data lalu gagal
+### H-05 — Hapus akun dapat menghapus sebagian data lalu gagal — SEBAGIAN
 - **Lokasi:** `lib/services/profile_service.dart:209-224`
 - **Penyebab:** kontak pendamping dihapus lebih dulu, lalu RPC `delete_user_account` (keberadaannya UNKNOWN). Bila gagal: logout global dan pesan error. Riwayat dan profil tidak disentuh klien.
 - **Dampak:** Data hilang sebagian, akun tetap ada. Play Store mewajibkan penghapusan akun yang berfungsi.
 - **Keyakinan:** Alur terbukti.
+- **Sudah diperbaiki (Tahap 02):** bila RPC berhasil, sesi di perangkat sekarang diakhiri (sebelumnya sesi akun yang sudah terhapus tetap tersimpan); bila gagal saat offline, pesan SDK mentah tidak lagi tampil.
+- **Masih terbuka:** penghapusan sebagian. RPC `delete_user_account`: **NEEDS USER ACTION**.
 - **Rekomendasi:** pindahkan seluruh penghapusan ke satu RPC/Edge Function transaksional.
 
 ### H-06 — Mode offline terbatas dan konten tidak tersedia offline — SEBAGIAN
@@ -66,7 +67,7 @@ Terakhir diperbarui: 2026-12-10 (Tahap 01). Berstatus **OPEN** kecuali disebut l
 
 ### H-08 — Test masih minim dan belum ada CI — SEBAGIAN
 - **Dampak:** Regresi tidak terdeteksi saat memperbaiki bug.
-- **Kondisi:** Tahap 01 menambah test konfigurasi, inisialisasi, dan smoke test offline. Logika jadwal, model, dan layar lain belum diuji.
+- **Kondisi:** Tahap 01 menambah test konfigurasi, inisialisasi, dan smoke test offline; Tahap 02 menambah test autentikasi (SDK asli, server HTTP palsu). Logika jadwal, model, dan layar lain belum diuji.
 
 ### H-09 — Belum siap Play Store
 - **Lokasi:** `android/app/build.gradle.kts:38`, `AndroidManifest.xml`, `proguard-rules.pro`
@@ -82,12 +83,14 @@ Terakhir diperbarui: 2026-12-10 (Tahap 01). Berstatus **OPEN** kecuali disebut l
 | M-03 | Riwayat dibatasi 50 per fitur, sisanya dihapus permanen | `riwayat_service.dart:197-221` | Kehilangan data; bertentangan dengan kebutuhan penelitian | Terbukti |
 | M-04 | Error ditelan; satu tabel gagal mengosongkan seluruh riwayat | `riwayat_service.dart` (`getAllRiwayat`), `profile_service.dart` | Error tampak sebagai "belum ada data" | Terbukti |
 | M-05 | Riwayat kuis: `total_questions = 0`, skor diambil dengan regex dari teks UI | `riwayat_service.dart` (`case 'IngatKu'`) | Data tidak valid untuk analisis | Terbukti |
-| M-06 | Data lokal tidak dipisah per akun dan tidak dibersihkan saat logout | `jadwal_service.dart`, cache lain | Jadwal anak A terlihat akun B | Terbukti |
+| M-06 | Data lokal tidak dipisah per akun dan tidak dibersihkan saat logout | `jadwal_service.dart`, cache lain | Jadwal anak A terlihat akun B. Belum dikerjakan di Tahap 02: data lokal sengaja tidak dihapus saat logout agar tidak ada jadwal hilang | Terbukti |
 | M-07 | Aturan tamu tidak konsisten | `jadwalku_screen.dart` (jadwal massal tanpa cek), `isyaratku_provider.dart:322` (tulis langsung, melewati cek tamu & batas) | Perilaku berbeda antar fitur | Terbukti |
-| M-08 | Alur auth belum lengkap | `auth_service.dart`, layar auth | Tanpa reset password, listener session, deep link verifikasi; Google Sign-In & anonymous butuh konfigurasi server | Terbukti (kode); konfigurasi UNKNOWN |
+| M-08 | Alur auth belum lengkap — SEBAGIAN | `auth_service.dart`, layar auth | Listener session dan pesan error ramah sudah ada (Tahap 02). Belum ada reset password dan deep link verifikasi; Google Sign-In & tamu **NEEDS USER ACTION** | Terbukti (kode); konfigurasi UNKNOWN |
 | M-09 | Post-processor BISINDO nonaktif; akurasi model tidak terdokumentasi | `isyaratku_provider.dart:218-225` | Hasil BISINDO bisa tidak stabil | Terbukti (nonaktif); akurasi UNKNOWN |
 | M-10 | Klaim privasi "100% lokal, suara tidak dikirim" perlu diverifikasi | `privacy_policy_screen.dart`, CaptionKu | `speech_to_text` memakai recognizer Android yang dapat memproses di server penyedia | Dugaan |
 | M-12 | Build APK gagal `Java heap space` saat Jetifier dengan `-Xmx2G` | `android/gradle.properties` | Terjadi sekali pada Tahap 01; berhasil dengan `GRADLE_OPTS=-Dorg.gradle.jvmargs=-Xmx4G`. Konfigurasi tidak diubah. Peringatan lain: dukungan Kotlin 2.2.20 akan dihentikan Flutter | Terbukti |
+| M-13 | `android:allowBackup` tidak diset (default aktif) | `AndroidManifest.xml` | Token sesi SDK (SharedPreferences, tidak terenkripsi) dan backup lama yang memuat password dapat ikut tersalin. Perlu keputusan pemilik proyek: `allowBackup="false"` juga mematikan backup jadwal lokal | Terbukti (konfigurasi) |
+| M-14 | Logout offline tidak mencabut token di server | `auth_service.dart` | Sesi di perangkat terhapus, tetapi refresh token tetap berlaku di server sampai dicabut/kedaluwarsa | Terbukti (perilaku SDK) |
 | M-11 | Aksesibilitas minim | seluruh UI | Hanya sedikit `Semantics`/`tooltip`; belum diuji TalkBack/ukuran font | Dugaan (perlu audit khusus) |
 
 ## LOW
@@ -100,6 +103,7 @@ Terakhir diperbarui: 2026-12-10 (Tahap 01). Berstatus **OPEN** kecuali disebut l
 | L-04 | `AudioRecorder` tidak di-dispose; listener `onPlayerComplete` menumpuk | `jadwalku_screen.dart` |
 | L-05 | Tidak ada penanganan lifecycle kamera; teks status debug tampil di preview | `camera_preview_box.dart` |
 | L-06 | Kode tidak terpakai: `WelcomeProfileScreen`, `LocalDbService`, `ActivityModel`, `UserProfileModel` (kolom `nama` ≠ `full_name`) | `screens/`, `services/`, `models/` — **jangan dihapus tanpa persetujuan** |
+| L-09 | Password di-`trim()` sebelum dikirim (perilaku lama, dipertahankan agar akun yang ada tetap bisa masuk) | layar login, register, keamanan |
 | L-08 | Heap dump `*.hprof` (± 1,4 GB) tidak di-ignore Git bila Gradle kehabisan memori | `.gitignore` |
 | L-07 | 57 info `deprecated_member_use` (51 `withOpacity`, 4 opsi STT, `anonKey`, `ringStream`) | `flutter analyze` |
 

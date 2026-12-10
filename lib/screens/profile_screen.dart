@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import '../services/supabase_service.dart';
 import '../services/profile_service.dart';
+import '../services/auth_error_message.dart';
 import '../services/auth_service.dart';
 import 'akun_saya_screen.dart';
 import 'edit_profil_screen.dart';
 import 'kontak_pendamping_screen.dart';
 import 'keamanan_akun_screen.dart';
-import 'auth/login_screen.dart';
 import 'privacy_policy_screen.dart';
 import 'tentang_inkusense_screen.dart';
 import 'credits_screen.dart';
@@ -63,17 +63,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     setState(() => _isLoggingOut = true);
     try {
+      // Navigasi ke layar login ditangani listener sesi di main.dart.
       await _authService.signOut();
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
-            (r) => false);
-      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Gagal logout: $e'),
+          content: Text('Gagal logout. ${authErrorMessage(e)}'),
           backgroundColor: const Color(0xFFE53935),
           behavior: SnackBarBehavior.floating,
           shape:

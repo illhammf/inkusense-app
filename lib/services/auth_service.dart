@@ -1,12 +1,17 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter/foundation.dart';
+
 import '../constants/app_constants.dart';
+import 'auth_error_message.dart';
 import 'supabase_service.dart';
 
 class AuthService {
   final SupabaseService _supabase = SupabaseService();
   final GoogleSignIn _googleSignIn = GoogleSignIn(
-    serverClientId: AppConstants.googleWebClientId,
+    serverClientId: AppConstants.googleWebClientId.isEmpty
+        ? null
+        : AppConstants.googleWebClientId,
   );
 
   // Email/Password Login
@@ -28,40 +33,48 @@ class AuthService {
 
   // Google Sign-In
   Future<AuthResponse?> signInWithGoogle() async {
-    try {
-      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) return null;
-
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-      final accessToken = googleAuth.accessToken;
-      final idToken = googleAuth.idToken;
-
-      if (accessToken == null || idToken == null) {
-        throw 'No Access Token found.';
-      }
-
-      return await _supabase.client.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: idToken,
-        accessToken: accessToken,
-      );
-    } catch (e) {
-      throw Exception('Google Sign In failed: $e');
+    if (AppConstants.googleWebClientId.isEmpty) {
+      throw const GoogleSignInNotConfigured();
     }
+
+    final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+    if (googleUser == null) return null;
+
+    final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+    final accessToken = googleAuth.accessToken;
+    final idToken = googleAuth.idToken;
+
+    if (accessToken == null || idToken == null) {
+      throw 'No Access Token found.';
+    }
+
+    return await _supabase.client.auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: idToken,
+      accessToken: accessToken,
+    );
   }
 
   // Guest Sign-In
   Future<AuthResponse> signInAnonymously() async {
-    try {
-      return await _supabase.client.auth.signInAnonymously();
-    } catch (e) {
-      throw Exception('Guest Sign In failed: $e');
-    }
+    return await _supabase.client.auth.signInAnonymously();
   }
 
   // Sign out
   Future<void> signOut() async {
-    await _googleSignIn.signOut();
-    await _supabase.client.auth.signOut();
+    try {
+      await _supabase.client.auth.signOut();
+    } on AuthException {
+      // SDK menghapus sesi lokal sebelum memberi tahu server. Bila hanya
+      // panggilan server yang gagal, pengguna sudah keluar di perangkat ini.
+      if (_supabase.currentUser != null) rethrow;
+    }
+
+    // Google dibersihkan belakangan agar kegagalannya tidak menahan logout.
+    try {
+      await _googleSignIn.signOut();
+    } catch (e) {
+      debugPrint('Google sign-out dilewati (${e.runtimeType}).');
+    }
   }
 }

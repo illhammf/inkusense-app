@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'auth_service.dart';
 import 'supabase_service.dart';
 import '../models/kontak_pendamping_model.dart';
 
@@ -219,9 +220,16 @@ class ProfileService {
       await _client.rpc('delete_user_account');
     } catch (e) {
       // Jika RPC belum ada, signout saja
-      await _client.auth.signOut(scope: SignOutScope.global);
+      try {
+        await _client.auth.signOut(scope: SignOutScope.global);
+      } on AuthException {
+        // Sesi lokal sudah dihapus SDK; pesan di bawah yang perlu sampai ke UI.
+      }
       throw Exception('Hapus akun memerlukan konfigurasi server. Silakan hubungi admin.');
     }
+
+    // Akun sudah terhapus di server, jadi sesi di perangkat ini harus diakhiri.
+    await AuthService().signOut();
   }
 
   // ==========================================

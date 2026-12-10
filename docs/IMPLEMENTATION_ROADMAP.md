@@ -6,16 +6,18 @@ Terakhir diperbarui: 2026-12-10. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMP
 |---|---|---|---|---|
 | 00 | Audit & dokumentasi | P0 | — | COMPLETED |
 | 01 | Konfigurasi backend termuat | P0 | project Supabase (dari pemilik proyek) untuk verifikasi login | BLOCKED (kode selesai) |
-| 02 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | BLOCKED |
-| 03 | Keamanan & alur autentikasi | P0 | 01 (C-02 bisa lebih dulu) | NOT STARTED |
+| 02 | Keamanan & sesi autentikasi | P0 | 01; dashboard Supabase untuk verifikasi | BLOCKED (kode selesai) |
+| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | BLOCKED |
 | 04 | Baseline test | P1 | — | NOT STARTED |
-| 05 | Stabilisasi bug jadwal & riwayat | P1 | 04; 02 untuk riwayat | NOT STARTED |
+| 05 | Stabilisasi bug jadwal & riwayat | P1 | 04; 03 untuk riwayat | NOT STARTED |
 | 06 | Papan komunikasi visual 3×3 | P1 | 04 | NOT STARTED |
-| 07 | Offline-first | P1 | 02, 06 | NOT STARTED |
+| 07 | Offline-first | P1 | 03, 06 | NOT STARTED |
 | 08 | Caregiver/operator & pengelolaan konten | P1 | 02, 03, 06 | NOT STARTED |
 | 09 | Rekomendasi AI (opsional) | P3 | 08 + data & persetujuan | NOT STARTED |
-| 10 | Kesiapan penelitian | P2 | 02, 05 | NOT STARTED |
-| 11 | Rilis Play Store | P2 | 03, 05, 07 | NOT STARTED |
+| 10 | Kesiapan penelitian | P2 | 03, 05 | NOT STARTED |
+| 11 | Rilis Play Store | P2 | 02, 05, 07 | NOT STARTED |
+
+Catatan 2026-12-10: nomor 02 dan 03 ditukar mengikuti urutan pemilik proyek (autentikasi lebih dulu, lalu database).
 
 ## Acceptance criteria
 
@@ -29,20 +31,23 @@ Terakhir diperbarui: 2026-12-10. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMP
 - [x] `.env.example` tanpa nilai tersedia; `.env` tetap di luar Git.
 - [x] Aplikasi dapat dibangun tanpa kredensial asli; tanpa crash saat backend tidak tersedia (test).
 - [x] Secret/`service_role` key ditolak; petunjuk konfigurasi di `README.md`.
-- [ ] Log Supabase terinisialisasi dengan konfigurasi **asli** — BLOCKED: kredensial dari pemilik.
-- [ ] Register, login, restart (session bertahan), dan logout diuji di perangkat — BLOCKED: kredensial dan perangkat.
+- [x] Supabase terinisialisasi di perangkat Android dengan konfigurasi asli — dilaporkan pemilik proyek, tidak diverifikasi langsung.
+- [ ] Register, login, restart, logout di perangkat — dipindahkan ke Tahap 02.
 
-### 02 — Database & RLS (H-01, H-05)
+### 02 — Keamanan & sesi autentikasi (C-02)
+- [x] Password tidak disimpan; nilai lama dihapus (test).
+- [x] Sesi dipulihkan setelah aplikasi dibuka ulang; logout mengakhiri sesi, termasuk saat offline (test).
+- [x] Validasi form, pesan error ramah, dan pencegahan submit ganda (test).
+- [x] Google Sign-In dan mode tamu diaudit; konfigurasi yang kurang dicatat.
+- [ ] Register, login, restart, logout di perangkat Android dengan project asli — NEEDS USER ACTION.
+- [ ] Reset password dan verifikasi email berfungsi (M-08, belum dikerjakan).
+- [ ] Data lokal dipisah per akun atau dibersihkan saat logout (M-06, belum dikerjakan).
+
+### 03 — Database & RLS (H-01, H-05)
 - [ ] Skema project lama diperiksa/diekspor, atau dipastikan tidak ada.
 - [ ] Migration di `supabase/migrations/` dengan foreign key dan index.
 - [ ] RLS aktif di semua tabel; uji dua akun membuktikan tidak bisa membaca/mengubah data satu sama lain.
 - [ ] Hapus akun transaksional di server.
-
-### 03 — Keamanan & auth (C-02, M-06, M-08)
-- [ ] Password tidak disimpan; nilai lama dihapus.
-- [ ] Data lokal dipisah per akun atau dibersihkan saat logout.
-- [ ] Reset password dan verifikasi email berfungsi.
-- [ ] Keputusan tentang Google Sign-In dan mode tamu didokumentasikan.
 
 ### 04 — Baseline test (H-08)
 - [ ] `flutter test` berjalan.

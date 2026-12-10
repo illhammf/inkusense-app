@@ -1,6 +1,6 @@
 # InkuSense — Arsitektur Teknis
 
-Terakhir diperbarui: 2026-12-10 (Tahap 01). Isi berasal dari pembacaan source code; yang sudah diuji disebut di `DEVELOPMENT_LOG.md`. Belum ada pengujian di perangkat.
+Terakhir diperbarui: 2026-12-10 (Tahap 02). Isi berasal dari pembacaan source code; yang sudah diuji disebut di `DEVELOPMENT_LOG.md`. Belum ada pengujian di perangkat.
 
 ## 1. Struktur folder
 
@@ -20,7 +20,7 @@ plugins/hand_landmarker/      plugin MediaPipe yang di-vendor (menambah handedne
 assets/                       audio, images, ml (model TFLite SIBI & BISINDO)
 ```
 
-`test/` berisi test konfigurasi, inisialisasi, dan mode offline. Tidak ada `supabase/`, migration, atau CI.
+`test/` berisi test konfigurasi, inisialisasi, mode offline, dan autentikasi (`test/auth/`, `test/support/fake_auth.dart`). Tidak ada `supabase/`, migration, atau CI.
 
 ## 2. Pola arsitektur
 
@@ -76,19 +76,29 @@ flowchart TD
     L -->|email / Google / tamu sukses| H
     L --> G[Register] -->|session langsung| H
     G -->|perlu verifikasi email| L
+    H -->|logout, hapus akun, sesi dicabut| E["event signedOut"]
+    E --> L
 ```
 
 | Komponen | Isi |
 |---|---|
-| `BackendStatus` | satu flag statis `isSupabaseAvailable` |
-| `SupabaseService` | singleton; inisialisasi + akses client (lihat bagian 3) |
 | `AuthService` | email sign-in/up, Google (`signInWithIdToken`), anonymous, sign-out |
-| Session | dikelola `supabase_flutter`; `onAuthStateChange` tidak dipakai |
-| Logout | `ProfileScreen` → Google sign-out + Supabase sign-out → Login |
+| `lib/utils/auth_validators.dart` | validasi email dan password (login: tidak kosong; password baru: minimal 6) |
+| `auth_error_message.dart` | error SDK → pesan Bahasa Indonesia tanpa detail internal |
+| `auth_local_storage.dart` | hanya `saved_email`; menghapus `saved_password` lama |
+| `auth_session_listener.dart` | dipasang di `main.dart`; `signedOut` setelah ada sesi → Login, tumpukan navigasi dikosongkan |
 
-Konsekuensi: **tanpa backend, Home tidak dapat dicapai.** Satu-satunya jalan ke Home adalah session, login, atau register (`WelcomeProfileScreen` tidak direferensikan). Pesan "Layanan autentikasi belum tersedia" saat login berasal dari `SupabaseService`.
+**Sesi.** Disimpan dan dipulihkan sepenuhnya oleh `supabase_flutter` (SharedPreferences, tidak terenkripsi; lihat M-13). Aplikasi tidak menyimpan token sendiri.
 
-Belum ada: reset password, deep link verifikasi email, konfigurasi Google Sign-In di sisi Android/Google Cloud (NEEDS CONFIRMATION).
+**Password.** Hanya ada di memori form dan permintaan HTTPS ke Supabase Auth. Tidak disimpan dan tidak dicetak.
+
+**Logout.** `AuthService.signOut()`: Supabase lebih dulu (SDK menghapus sesi lokal sebelum memberi tahu server), lalu Google secara best-effort. Navigasi dilakukan listener, bukan layar pemanggil.
+
+**Offline.** Login/register tidak pernah dianggap berhasil tanpa server; pengguna mendapat pesan bahwa autentikasi butuh koneksi. Tidak ada autentikasi lokal. Tanpa backend dan tanpa sesi, Home tidak dapat dicapai. Logout offline tetap mengeluarkan pengguna di perangkat (M-14).
+
+**Google dan tamu.** Implementasi dipertahankan, belum diuji terhadap project asli. Google menolak lebih awal bila `GOOGLE_WEB_CLIENT_ID` kosong. Keduanya **NEEDS USER ACTION**.
+
+Belum ada: reset password, deep link verifikasi email.
 
 ## 5. Konfigurasi environment
 
@@ -136,7 +146,7 @@ Apa pun yang dibundel sebagai asset ikut masuk APK. Karena itu hanya anon/publis
 | Kamus isyarat | `isyaratku_kamus` | `isyaratku_kamus_cache` | cache-first |
 | Jadwal | — (hanya log riwayat) | `jadwalku_schedules` | lokal saja |
 | Riwayat, kontak, profil | Supabase | — | tidak ada |
-| Kredensial login | — | `saved_email`, `saved_password` (**teks biasa**, C-02) | — |
+| Email terakhir | — | `saved_email` (password tidak disimpan) | — |
 
 Tidak ada bundled content: pada instalasi pertama tanpa jaringan, SimbolKu dan IngatKu kosong. `LocalDbService` (sqflite, tabel `activities` dan `ingatku_scores`, flag `is_synced`) tidak direferensikan di mana pun.
 

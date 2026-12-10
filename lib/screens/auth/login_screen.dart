@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/auth_error_message.dart';
+import '../../services/auth_local_storage.dart';
 import '../../services/auth_service.dart';
+import '../../utils/auth_validators.dart';
 import '../home_screen.dart';
 import 'register_screen.dart';
 
@@ -22,20 +24,15 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _loadSavedCredentials();
+    _loadSavedEmail();
   }
 
-  Future<void> _loadSavedCredentials() async {
+  Future<void> _loadSavedEmail() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedEmail = prefs.getString('saved_email');
-    final savedPassword = prefs.getString('saved_password');
-    if (savedEmail != null && savedPassword != null) {
-      if (mounted) {
-        setState(() {
-          _emailController.text = savedEmail;
-          _passwordController.text = savedPassword;
-        });
-      }
+    await AuthLocalStorage.removeLegacyPassword(prefs);
+    final email = AuthLocalStorage.savedEmail(prefs);
+    if (email != null && mounted && _emailController.text.isEmpty) {
+      _emailController.text = email;
     }
   }
 
@@ -63,26 +60,21 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _loginEmail() async {
-    if (!_formKey.currentState!.validate()) return;
-    
+    if (_isLoading || !_formKey.currentState!.validate()) return;
+
     setState(() => _isLoading = true);
     try {
-      final response = await _authService.signInWithEmail(_emailController.text.trim(), _passwordController.text.trim());
-      if (mounted) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('saved_email', _emailController.text.trim());
-        await prefs.setString('saved_password', _passwordController.text.trim());
-        
-        final nama = response.user?.userMetadata?['full_name']?.toString() ?? 'Pengguna';
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomeScreen(nama: nama)));
-      }
-    } on AuthException catch (e) {
-      if (mounted) {
-        _showErrorDialog(e.message);
-      }
+      final email = _emailController.text.trim();
+      final response = await _authService.signInWithEmail(email, _passwordController.text.trim());
+      final prefs = await SharedPreferences.getInstance();
+      await AuthLocalStorage.saveEmail(prefs, email);
+      if (!mounted) return;
+
+      final nama = response.user?.userMetadata?['full_name']?.toString() ?? 'Pengguna';
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomeScreen(nama: nama)));
     } catch (e) {
       if (mounted) {
-        _showErrorDialog(e.toString());
+        _showErrorDialog(authErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -90,6 +82,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _loginGoogle() async {
+    if (_isLoading) return;
+
     setState(() => _isLoading = true);
     try {
       final response = await _authService.signInWithGoogle();
@@ -99,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showErrorDialog('Gagal masuk dengan Google: $e');
+        _showErrorDialog(authErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -107,6 +101,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _loginGuest() async {
+    if (_isLoading) return;
+
     setState(() => _isLoading = true);
     try {
       await _authService.signInAnonymously();
@@ -115,7 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showErrorDialog('Gagal masuk sebagai Tamu: $e');
+        _showErrorDialog(authErrorMessage(e));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -196,12 +192,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 controller: _emailController,
                                 label: 'Email',
                                 keyboardType: TextInputType.emailAddress,
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Email tidak boleh kosong';
-                                  }
-                                  return null;
-                                },
+                                validator: validateEmail,
                               ),
                               const SizedBox(height: 24),
                               _FormField(
@@ -209,12 +200,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 label: 'Password',
                                 keyboardType: TextInputType.visiblePassword,
                                 isPassword: true,
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Password tidak boleh kosong';
-                                  }
-                                  return null;
-                                },
+                                validator: validateLoginPassword,
                               ),
                               const SizedBox(height: 30),
                               
