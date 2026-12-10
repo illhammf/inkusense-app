@@ -1,0 +1,78 @@
+# InkuSense — Roadmap Implementasi
+
+Terakhir diperbarui: 2026-12-10. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMPLETED.
+
+| Tahap | Nama | Prioritas | Bergantung pada | Status |
+|---|---|---|---|---|
+| 00 | Audit & dokumentasi | P0 | — | COMPLETED |
+| 01 | Konfigurasi backend termuat | P0 | project Supabase (dari pemilik proyek) untuk verifikasi login | NOT STARTED |
+| 02 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | BLOCKED |
+| 03 | Keamanan & alur autentikasi | P0 | 01 (C-02 bisa lebih dulu) | NOT STARTED |
+| 04 | Baseline test | P1 | — | NOT STARTED |
+| 05 | Stabilisasi bug jadwal & riwayat | P1 | 04; 02 untuk riwayat | NOT STARTED |
+| 06 | Papan komunikasi visual 3×3 | P1 | 04 | NOT STARTED |
+| 07 | Offline-first | P1 | 02, 06 | NOT STARTED |
+| 08 | Caregiver/operator & pengelolaan konten | P1 | 02, 03, 06 | NOT STARTED |
+| 09 | Rekomendasi AI (opsional) | P3 | 08 + data & persetujuan | NOT STARTED |
+| 10 | Kesiapan penelitian | P2 | 02, 05 | NOT STARTED |
+| 11 | Rilis Play Store | P2 | 03, 05, 07 | NOT STARTED |
+
+## Acceptance criteria
+
+### 00 — Audit & dokumentasi
+- [x] Lima dokumen di `docs/` tersedia tanpa secret.
+- [x] `flutter analyze` dijalankan dan dicatat.
+- [x] Source code aplikasi tidak diubah.
+
+### 01 — Konfigurasi backend (C-01)
+- [ ] `.env` lokal terbaca aplikasi; log menunjukkan Supabase terinisialisasi.
+- [ ] `.env.example` tanpa nilai tersedia; `.env` tetap di luar Git.
+- [ ] Hanya anon/publishable key yang dipakai.
+- [ ] Register, login, restart (session bertahan), dan logout diuji di perangkat.
+
+### 02 — Database & RLS (H-01, H-05)
+- [ ] Skema project lama diperiksa/diekspor, atau dipastikan tidak ada.
+- [ ] Migration di `supabase/migrations/` dengan foreign key dan index.
+- [ ] RLS aktif di semua tabel; uji dua akun membuktikan tidak bisa membaca/mengubah data satu sama lain.
+- [ ] Hapus akun transaksional di server.
+
+### 03 — Keamanan & auth (C-02, M-06, M-08)
+- [ ] Password tidak disimpan; nilai lama dihapus.
+- [ ] Data lokal dipisah per akun atau dibersihkan saat logout.
+- [ ] Reset password dan verifikasi email berfungsi.
+- [ ] Keputusan tentang Google Sign-In dan mode tamu didokumentasikan.
+
+### 04 — Baseline test (H-08)
+- [ ] `flutter test` berjalan.
+- [ ] Unit test untuk mapping model, ID alarm, dan filter jadwal berulang.
+
+### 05 — Stabilisasi (H-02, H-03, H-04, M-02 – M-05, M-07)
+- [ ] Jadwal massal dapat dihapus dan layar alarm muncul.
+- [ ] Alarm harian/mingguan berbunyi pada periode berikutnya (diuji di perangkat).
+- [ ] Kegagalan simpan menampilkan pesan gagal.
+
+### 06 — Papan komunikasi (M-01, M-11)
+- [ ] Grid 3 kolom, 9 kartu terlihat, scroll vertikal, di minimal dua ukuran layar.
+- [ ] Kartu bergambar jelas, berjarak, berlabel Bahasa Indonesia, bersuara saat disentuh.
+- [ ] Label dapat dibaca TalkBack.
+
+### 07 — Offline-first (H-06)
+- [ ] Papan komunikasi dan suara berfungsi tanpa jaringan sejak instalasi pertama (konten bawaan).
+- [ ] Tidak ada crash bila backend tidak tersedia.
+
+### 08 — Caregiver/operator (H-07)
+- [ ] Peran dan relasi caregiver–anak ditegakkan oleh RLS.
+- [ ] Tambah/ubah/sembunyikan kartu dan gambar per anak.
+
+### 09 — AI opsional
+- [ ] Hanya menyarankan; caregiver memutuskan; dapat dimatikan; aplikasi tetap penuh tanpa AI.
+
+### 10 — Penelitian (M-03, M-05, M-09)
+- [ ] Persetujuan orang tua/wali dan kebutuhan etik dikonfirmasi dengan dosen.
+- [ ] Data tidak terhapus otomatis; ekspor anonim tersedia.
+- [ ] Akurasi model isyarat diukur dengan metodologi tertulis.
+
+### 11 — Play Store (H-09, M-10)
+- [ ] targetSdk memenuhi syarat terbaru; izin alarm dijustifikasi.
+- [ ] AAB release bertanda tangan dan diuji di perangkat.
+- [ ] Kebijakan privasi akurat dan tersedia online; kebijakan keluarga/anak dipenuhi.

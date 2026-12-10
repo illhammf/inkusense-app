@@ -1,0 +1,161 @@
+# InkuSense — Arsitektur Teknis
+
+Terakhir diperbarui: 2026-12-10 (Tahap 00). Seluruh isi bagian 1–9 berasal dari pembacaan source code, bukan pengujian runtime.
+
+## 1. Struktur folder
+
+```text
+lib/                          (± 15.100 baris Dart)
+├── main.dart                 inisialisasi + root app + listener alarm
+├── constants/                warna, pembacaan variabel env
+├── models/                   7 model
+├── services/                 10 service (akses Supabase / lokal / notifikasi)
+├── screens/                  layar utama + auth/
+├── pages/                    simbolku_page.dart
+├── widgets/                  category_chip, simbol_card
+└── features/
+    ├── ingatku/              data / domain / presentation (berlapis)
+    └── isyaratku/            providers / services / screens / widgets
+plugins/hand_landmarker/      plugin MediaPipe yang di-vendor (menambah handedness)
+assets/                       audio, images, ml (model TFLite SIBI & BISINDO)
+```
+
+Tidak ada folder `test/`, `supabase/`, migration, atau CI.
+
+## 2. Pola arsitektur
+
+Arsitektur **campuran**:
+
+| Modul | Pola |
+|---|---|
+| IngatKu | Berlapis: datasource → repository (interface) → provider → UI |
+| IsyaratKu | Feature-first: provider + service singleton |
+| Modul lain | UI (`StatefulWidget`) memanggil service singleton langsung |
+
+- **State management:** `provider` hanya untuk IngatKu (global, di `main.dart`) dan IsyaratKu (lokal di layarnya). Sisanya `setState`.
+- **Dependency injection:** tidak ada container. Hanya IngatKu yang menerima dependency lewat constructor.
+- **Navigation:** imperatif (`Navigator.push` + `MaterialPageRoute`), tanpa named route/router. `navigatorKey` global dipakai untuk layar alarm.
+- **Error handling:** tidak seragam; banyak `catch` yang mengembalikan `[]`/`null` tanpa memberi tahu pengguna.
+- **File besar:** `screens/jadwalku_screen.dart` (2.232 baris) memuat UI, rekaman, pemutaran audio, penjadwalan, dan persistensi.
+
+## 3. Alur startup
+
+```mermaid
+flowchart TD
+    A[main] --> B[Alarm.init, kunci portrait]
+    B --> C["dotenv.load('.env', opsional)"]
+    C --> D{URL & anon key terisi?}
+    D -- ya --> E[Supabase.initialize<br/>BackendStatus = true]
+    D -- tidak --> F[BackendStatus = false]
+    E --> G[Notifikasi + SharedPreferences]
+    F --> G
+    G --> H[IngatkuRepository + syncBackground]
+    H --> I[SplashScreen]
+```
+
+**Kondisi nyata:** `.env` tidak terdaftar di `flutter.assets`, sedangkan `flutter_dotenv` membaca lewat `rootBundle`. Jalur "ya" tidak pernah terjadi, walaupun file `.env` dibuat (C-01).
+
+## 4. Alur autentikasi
+
+```mermaid
+flowchart TD
+    S[Splash: tombol mulai] --> Q{Backend tersedia?}
+    Q -- tidak --> O[Onboarding]
+    Q -- ya --> R{Ada session?}
+    R -- ya --> H[Home]
+    R -- tidak --> O
+    O --> L[Login]
+    L -->|email / Google / tamu sukses| H
+    L --> G[Register] -->|session langsung| H
+    G -->|perlu verifikasi email| L
+```
+
+| Komponen | Isi |
+|---|---|
+| `BackendStatus` | satu flag statis `isSupabaseAvailable` |
+| `SupabaseService` | singleton; `client` melempar `StateError` bila backend tidak tersedia |
+| `AuthService` | email sign-in/up, Google (`signInWithIdToken`), anonymous, sign-out |
+| Session | dikelola `supabase_flutter`; `onAuthStateChange` tidak dipakai |
+| Logout | `ProfileScreen` → Google sign-out + Supabase sign-out → Login |
+
+Konsekuensi: **tanpa backend, Home tidak dapat dicapai.** Satu-satunya jalan ke Home adalah session, login, atau register (`WelcomeProfileScreen` tidak direferensikan). Pesan "Layanan autentikasi belum tersedia" saat login berasal dari `SupabaseService`.
+
+Belum ada: reset password, deep link verifikasi email, konfigurasi Google Sign-In di sisi Android/Google Cloud (NEEDS CONFIRMATION).
+
+## 5. Konfigurasi environment
+
+Variabel yang dibaca `AppConstants`: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`. Nilainya tidak boleh ditulis di dokumentasi. `.env` dan `.env.*` sudah di-ignore Git; `.env.example` belum ada.
+
+Apa pun yang dibundel sebagai asset ikut masuk APK. Karena itu hanya anon/publishable key yang boleh dipakai di aplikasi (dengan RLS aktif), **tidak pernah** `service_role`/secret key.
+
+## 6. Database yang ditemukan
+
+**Tidak ada SQL, migration, definisi tabel, foreign key, index, RLS policy, trigger, atau function di repository → NEEDS IMPLEMENTATION (atau diekspor dari project lama).** Tabel di bawah **disimpulkan dari query di kode**; tipe data, constraint, dan keberadaannya di server UNKNOWN.
+
+| Tabel | Kolom yang dipakai kode | Operasi | Pemakai |
+|---|---|---|---|
+| `profiles` | id, email, full_name, phone | select, update, insert | ProfileService |
+| `kontak_pendamping` | id, user_id, nama, nomor_telepon, hubungan, created_at | CRUD | ProfileService |
+| `riwayat_ekspresiku` | id, user_id, emosi_terdeteksi, skor_keyakinan, created_at | select, insert, delete | RiwayatService |
+| `riwayat_captionku` | id, user_id, teks_hasil, durasi_audio, created_at | sda | RiwayatService |
+| `riwayat_isyaratku` | id, user_id, kata_isyarat, status_berhasil, created_at | sda | RiwayatService, IsyaratKuProvider |
+| `riwayat_simbolku` | id, user_id, kalimat_disusun, suara_diputar, created_at | sda | RiwayatService |
+| `riwayat_ingatku` | id, user_id, score, total_questions, created_at | sda | RiwayatService |
+| `riwayat_jadwalku` | id, user_id, judul_kegiatan, deskripsi, is_completed, created_at | sda | RiwayatService |
+| `riwayat_aktivitas` | user_id, fitur, judul, deskripsi, detail, status | cadangan (`default`) | RiwayatService |
+| `ingatku_data` | id, kategori, nama_objek, deskripsi, cara_penggunaan, gambar_url, pertanyaan, pilihan_a–d, jawaban_benar | select | IngatKu |
+| `simbolku_data` | id, title, category, icon_name, image_url, created_at | select | SimbolkuService |
+| `tutorial_isyaratku_data` | id (int), tipe_isyarat, judul, image_url | select | TutorialIsyaratService |
+| `isyaratku_kamus` | kata | select | DictionaryService |
+
+- **RPC:** `delete_user_account` (dipanggil; keberadaan UNKNOWN).
+- **Trigger:** komentar di `auth_service.dart` menyebut "SQL trigger" untuk profil; definisinya tidak ada.
+- **Storage bucket / Edge Function:** tidak ada pemanggilan di kode. Gambar konten berupa URL.
+- **Relasi yang diharapkan** (belum terbukti): `profiles.id` → `auth.users.id`; `*.user_id` → `auth.users.id`.
+
+## 7. Datasource lokal & remote
+
+| Data | Remote | Lokal | Fallback |
+|---|---|---|---|
+| IngatKu | `ingatku_data` | SharedPreferences `CACHED_INGATKU_DATA` | cache-first, refresh di background |
+| SimbolKu | `simbolku_data` | `simbolku_cache_data` | remote-first, cache bila gagal |
+| Tutorial isyarat | `tutorial_isyaratku_data` | `tutorial_isyaratku_cache_<tipe>` | remote-first, cache bila gagal |
+| Kamus isyarat | `isyaratku_kamus` | `isyaratku_kamus_cache` | cache-first |
+| Jadwal | — (hanya log riwayat) | `jadwalku_schedules` | lokal saja |
+| Riwayat, kontak, profil | Supabase | — | tidak ada |
+| Kredensial login | — | `saved_email`, `saved_password` (**teks biasa**, C-02) | — |
+
+Tidak ada bundled content: pada instalasi pertama tanpa jaringan, SimbolKu dan IngatKu kosong. `LocalDbService` (sqflite, tabel `activities` dan `ingatku_scores`, flag `is_synced`) tidak direferensikan di mana pun.
+
+## 8. Pipeline IsyaratKu
+
+Kamera (`ResolutionPreset.medium`) → `LandmarkService` (MediaPipe, GPU lalu CPU; 1 tangan SIBI = 63 fitur, 2 tangan BISINDO = 126) → `GestureRecognitionService` (TFLite + min-max scaler, ambang 0,70) → stabil 10 frame → huruf → kalimat → TTS. Post-processor BISINDO dinonaktifkan sementara (TODO). Pemrosesan di perangkat; akurasi model UNKNOWN.
+
+## 9. Konfigurasi Android
+
+| Item | Nilai |
+|---|---|
+| AGP / Kotlin / Gradle | 8.11.1 / 2.2.20 / 8.14.3 |
+| compileSdk, minSdk | mengikuti Flutter |
+| targetSdk | **33** |
+| Java | 11, core library desugaring |
+| Signing release | dari `android/key.properties`; bila tidak ada, release tidak ditandatangani |
+| Permission | RECORD_AUDIO, INTERNET, CAMERA, RECEIVE_BOOT_COMPLETED, WAKE_LOCK, VIBRATE, SCHEDULE_EXACT_ALARM, USE_EXACT_ALARM, POST_NOTIFICATIONS, USE_FULL_SCREEN_INTENT, FOREGROUND_SERVICE(_MEDIA_PLAYBACK) |
+
+## 10. Rekomendasi arsitektur target (usulan, belum ada di kode)
+
+Bertahap, tanpa menulis ulang aplikasi:
+
+1. **Satu pintu akses backend.** Semua service memakai `SupabaseService` secara lazy, bukan `Supabase.instance` di field initializer.
+2. **Pola IngatKu sebagai acuan** (datasource → repository → provider) untuk SimbolKu lebih dulu, karena SimbolKu inti AAC. Modul lain dimigrasikan hanya saat disentuh.
+3. **Offline-first:** konten dasar dibundel; sinkronisasi menyusul.
+4. **Skema database sebagai migration** di `supabase/migrations/`, RLS aktif di semua tabel.
+
+```mermaid
+flowchart LR
+    UI --> P[Provider] --> R[Repository]
+    R --> L[(Lokal: cache + konten bawaan)]
+    R --> M[(Supabase + RLS)]
+```
+
+Usulan model data yang perlu dirancang bila caregiver disetujui (belum ada): peran pengguna, relasi caregiver–anak, kartu komunikasi milik per anak, dan bucket gambar privat.
