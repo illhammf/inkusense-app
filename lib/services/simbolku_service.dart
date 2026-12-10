@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/simbol_model.dart';
 
 class SimbolkuService {
-  final SupabaseClient _client = Supabase.instance.client;
+  SupabaseClient get _client => SupabaseService().client;
   static const String _cacheKey = 'simbolku_cache_data';
 
   /// Mengambil data simbol dari Supabase.

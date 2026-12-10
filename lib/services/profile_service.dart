@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_service.dart';
 import '../models/kontak_pendamping_model.dart';
 
 /// Service untuk mengelola data profil pengguna dan kontak pendamping
@@ -9,14 +10,14 @@ class ProfileService {
   factory ProfileService() => _instance;
   ProfileService._internal();
 
-  final SupabaseClient _client = Supabase.instance.client;
+  SupabaseClient get _client => SupabaseService().client;
 
   // ==========================================
   // USER PROFILE
   // ==========================================
 
   /// Mendapatkan user yang sedang login
-  User? get currentUser => _client.auth.currentUser;
+  User? get currentUser => SupabaseService().currentUser;
 
   /// Mendapatkan data profil dari tabel 'profiles' di Supabase
   Future<Map<String, dynamic>?> getProfile() async {

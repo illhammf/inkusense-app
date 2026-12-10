@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../services/supabase_service.dart';
 
 class DictionaryService {
   // Singleton pattern agar tidak load API berulang kali
@@ -45,7 +45,7 @@ class DictionaryService {
 
   Future<void> _fetchFromSupabaseAndCache() async {
     try {
-      final supabase = Supabase.instance.client;
+      final supabase = SupabaseService().client;
       // Ambil seluruh kata dari tabel isyaratku_kamus
       final response = await supabase.from('isyaratku_kamus').select('kata');
       

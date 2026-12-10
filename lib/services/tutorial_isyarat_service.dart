@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/tutorial_isyarat_model.dart';
 
 class TutorialIsyaratService {
-  final SupabaseClient _supabase = Supabase.instance.client;
+  SupabaseClient get _supabase => SupabaseService().client;
   static const String _cacheKey = 'tutorial_isyaratku_cache';
 
   Future<List<TutorialIsyaratModel>> getTutorials(String tipeIsyarat) async {

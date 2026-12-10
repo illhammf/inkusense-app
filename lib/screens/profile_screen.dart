@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/supabase_service.dart';
 import '../services/profile_service.dart';
 import '../services/auth_service.dart';
 import 'akun_saya_screen.dart';
@@ -90,7 +90,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final sw = MediaQuery.of(context).size.width;
     final hp = sw < 360 ? 16.0 : 24.0;
     final isAnonymous =
-        Supabase.instance.client.auth.currentUser?.isAnonymous ?? false;
+        SupabaseService().currentUser?.isAnonymous ?? false;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9F9F9),

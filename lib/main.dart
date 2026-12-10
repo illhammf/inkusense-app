@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:alarm/alarm.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'constants/app_constants.dart';
@@ -11,6 +10,7 @@ import 'screens/alarm_ring_screen.dart';
 import 'services/notification_service.dart';
 import 'services/jadwal_service.dart';
 import 'services/backend_status.dart';
+import 'services/supabase_service.dart';
 
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,30 +40,15 @@ void main() async {
       isOptional: true,
     );
   } catch (e) {
-    debugPrint('ENV tidak berhasil dimuat: $e');
+    // Misalnya file .env kosong. Aplikasi lanjut dalam mode offline.
+    debugPrint('ENV tidak berhasil dimuat (${e.runtimeType}).');
   }
 
-  // Initialize Supabase hanya jika kredensial tersedia.
-  final supabaseUrl = AppConstants.supabaseUrl.trim();
-  final supabaseAnonKey = AppConstants.supabaseAnonKey.trim();
-
-  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    try {
-      await Supabase.initialize(
-        url: supabaseUrl,
-        anonKey: supabaseAnonKey,
-      );
-
-      BackendStatus.isSupabaseAvailable = true;
-      debugPrint('Supabase berhasil diinisialisasi.');
-    } catch (e) {
-      BackendStatus.isSupabaseAvailable = false;
-      debugPrint('Supabase tidak tersedia: $e');
-    }
-  } else {
-    BackendStatus.isSupabaseAvailable = false;
-    debugPrint('Mode offline aktif: konfigurasi Supabase belum tersedia.');
-  }
+  // Initialize Supabase hanya jika konfigurasi valid.
+  await SupabaseService.initialize(
+    url: AppConstants.supabaseUrl,
+    anonKey: AppConstants.supabaseAnonKey,
+  );
 
   // Initialize Notifications
   final notificationService = NotificationService();
@@ -78,7 +63,7 @@ void main() async {
   final repository = IngatkuRepositoryImpl(
     remoteDataSource: BackendStatus.isSupabaseAvailable
         ? IngatkuRemoteDataSourceImpl(
-            supabaseClient: Supabase.instance.client,
+            supabaseClient: SupabaseService().client,
           )
         : null,
     localDataSource: IngatkuLocalDataSourceImpl(

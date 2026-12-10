@@ -1,6 +1,6 @@
 # InkuSense — Arsitektur Teknis
 
-Terakhir diperbarui: 2026-12-10 (Tahap 00). Seluruh isi bagian 1–9 berasal dari pembacaan source code, bukan pengujian runtime.
+Terakhir diperbarui: 2026-12-10 (Tahap 01). Isi berasal dari pembacaan source code; yang sudah diuji disebut di `DEVELOPMENT_LOG.md`. Belum ada pengujian di perangkat.
 
 ## 1. Struktur folder
 
@@ -20,7 +20,7 @@ plugins/hand_landmarker/      plugin MediaPipe yang di-vendor (menambah handedne
 assets/                       audio, images, ml (model TFLite SIBI & BISINDO)
 ```
 
-Tidak ada folder `test/`, `supabase/`, migration, atau CI.
+`test/` berisi test konfigurasi, inisialisasi, dan mode offline. Tidak ada `supabase/`, migration, atau CI.
 
 ## 2. Pola arsitektur
 
@@ -43,17 +43,25 @@ Arsitektur **campuran**:
 ```mermaid
 flowchart TD
     A[main] --> B[Alarm.init, kunci portrait]
-    B --> C["dotenv.load('.env', opsional)"]
-    C --> D{URL & anon key terisi?}
-    D -- ya --> E[Supabase.initialize<br/>BackendStatus = true]
-    D -- tidak --> F[BackendStatus = false]
+    B --> C["dotenv.load('.env', opsional)<br/>error ditangkap"]
+    C --> D["SupabaseService.initialize(url, anonKey)"]
+    D --> V{Terisi, URL valid,<br/>bukan secret key?}
+    V -- tidak --> F[BackendStatus tetap false]
+    V -- ya --> I{Supabase.initialize berhasil?}
+    I -- tidak --> F
+    I -- ya --> E[BackendStatus = true]
     E --> G[Notifikasi + SharedPreferences]
     F --> G
     G --> H[IngatkuRepository + syncBackground]
-    H --> I[SplashScreen]
+    H --> S[SplashScreen]
 ```
 
-**Kondisi nyata:** `.env` tidak terdaftar di `flutter.assets`, sedangkan `flutter_dotenv` membaca lewat `rootBundle`. Jalur "ya" tidak pernah terjadi, walaupun file `.env` dibuat (C-01).
+Aturan akses:
+
+- Hanya `SupabaseService.initialize` yang menginisialisasi SDK dan mengubah `BackendStatus`; panggilan kedua diabaikan.
+- Kode lain memakai `SupabaseService().client` (melempar `StateError` bila offline) atau `.currentUser` / `.clientOrNull` (null bila offline).
+- Service menyimpan client sebagai **getter**, bukan field, sehingga aman dibuat saat offline.
+- Pengecualian: `splash_screen.dart` memakai `Supabase.instance` setelah memeriksa `BackendStatus`. Test `offline_safety_test.dart` menolak pemakaian baru di luar daftar ini.
 
 ## 4. Alur autentikasi
 
@@ -73,7 +81,7 @@ flowchart TD
 | Komponen | Isi |
 |---|---|
 | `BackendStatus` | satu flag statis `isSupabaseAvailable` |
-| `SupabaseService` | singleton; `client` melempar `StateError` bila backend tidak tersedia |
+| `SupabaseService` | singleton; inisialisasi + akses client (lihat bagian 3) |
 | `AuthService` | email sign-in/up, Google (`signInWithIdToken`), anonymous, sign-out |
 | Session | dikelola `supabase_flutter`; `onAuthStateChange` tidak dipakai |
 | Logout | `ProfileScreen` → Google sign-out + Supabase sign-out → Login |
@@ -84,9 +92,14 @@ Belum ada: reset password, deep link verifikasi email, konfigurasi Google Sign-I
 
 ## 5. Konfigurasi environment
 
-Variabel yang dibaca `AppConstants`: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`. Nilainya tidak boleh ditulis di dokumentasi. `.env` dan `.env.*` sudah di-ignore Git; `.env.example` belum ada.
+Variabel yang dibaca `AppConstants`: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`. Nilainya tidak boleh ditulis di dokumentasi.
 
-Apa pun yang dibundel sebagai asset ikut masuk APK. Karena itu hanya anon/publishable key yang boleh dipakai di aplikasi (dengan RLS aktif), **tidak pernah** `service_role`/secret key.
+- `.env` terdaftar di `flutter.assets`: **file harus ada** saat build (boleh bernilai kosong). Di-ignore Git.
+- `.env.example` adalah templat tanpa nilai dan boleh di-commit.
+- `AppConstants` mengembalikan string kosong bila dotenv belum atau gagal dimuat.
+- Petunjuk lengkap ada di `README.md`.
+
+Apa pun yang dibundel sebagai asset ikut masuk APK. Karena itu hanya anon/publishable key yang boleh dipakai (dengan RLS aktif), **tidak pernah** `service_role`/secret key. Penolakan secret key saat inisialisasi tidak mencegah nilainya terbundel.
 
 ## 6. Database yang ditemukan
 
@@ -146,7 +159,7 @@ Kamera (`ResolutionPreset.medium`) → `LandmarkService` (MediaPipe, GPU lalu CP
 
 Bertahap, tanpa menulis ulang aplikasi:
 
-1. **Satu pintu akses backend.** Semua service memakai `SupabaseService` secara lazy, bukan `Supabase.instance` di field initializer.
+1. **Satu pintu akses backend.** Sudah diterapkan pada Tahap 01.
 2. **Pola IngatKu sebagai acuan** (datasource → repository → provider) untuk SimbolKu lebih dulu, karena SimbolKu inti AAC. Modul lain dimigrasikan hanya saat disentuh.
 3. **Offline-first:** konten dasar dibundel; sinkronisasi menyusul.
 4. **Skema database sebagai migration** di `supabase/migrations/`, RLS aktif di semua tabel.

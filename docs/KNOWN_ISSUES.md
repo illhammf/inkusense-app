@@ -1,6 +1,6 @@
 # InkuSense — Known Issues
 
-Terakhir diperbarui: 2026-12-10 (Tahap 00). Semua berstatus **OPEN**; belum ada yang diperbaiki.
+Terakhir diperbarui: 2026-12-10 (Tahap 01). Berstatus **OPEN** kecuali disebut lain. Nomor baris merujuk kode saat audit Tahap 00.
 
 **Keyakinan:**
 - **Terbukti** = terlihat langsung di source/konfigurasi/output tool (belum tentu direproduksi di perangkat).
@@ -8,12 +8,12 @@ Terakhir diperbarui: 2026-12-10 (Tahap 00). Semua berstatus **OPEN**; belum ada 
 
 ## CRITICAL
 
-### C-01 — Konfigurasi Supabase tidak akan pernah termuat
-- **Lokasi:** `pubspec.yaml:66-69`, `lib/main.dart:38`
-- **Penyebab:** `.env` tidak terdaftar di `flutter.assets`; `flutter_dotenv` 5.2.1 membaca file lewat `rootBundle` (asset bundle). `isOptional: true` membuat kegagalan senyap.
-- **Dampak:** Login, register, dan seluruh fitur setelah login tidak dapat dipakai, **walaupun `.env` sudah dibuat**. Saat ini `.env` juga tidak ada.
-- **Keyakinan:** Terbukti (source package diperiksa).
-- **Rekomendasi:** daftarkan `.env` di assets dan buat `.env.example` tanpa nilai (catatan: build gagal bila `.env` tidak ada). Alternatif: `--dart-define-from-file`. Hanya pakai anon/publishable key.
+### C-01 — Konfigurasi Supabase tidak akan pernah termuat — ✅ RESOLVED (Tahap 01)
+- **Penyebab:** `.env` tidak terdaftar di `flutter.assets`, padahal `flutter_dotenv` membaca lewat `rootBundle`.
+- **Perbaikan:** `.env` didaftarkan sebagai asset; `.env.example` dan `README.md` dibuat. Sekalian diperbaiki: `.env` 0 byte (`EmptyEnvFileError`) akan membuat `AppConstants` crash saat startup.
+- **Verifikasi:** test memuat `.env` dari asset bundle; nilai palsu sampai ke SDK; APK debug memuat `assets/flutter_assets/.env`.
+- **Belum diverifikasi:** koneksi dan login ke project Supabase asli (**BLOCKED**: kredensial dan perangkat).
+- **Konsekuensi:** build gagal bila `.env` tidak ada; jalankan `cp .env.example .env`.
 
 ### C-02 — Password disimpan sebagai teks biasa dan terisi ulang setelah logout
 - **Lokasi:** `lib/screens/auth/login_screen.dart:28-40, 72-74`
@@ -56,19 +56,17 @@ Terakhir diperbarui: 2026-12-10 (Tahap 00). Semua berstatus **OPEN**; belum ada 
 - **Keyakinan:** Alur terbukti.
 - **Rekomendasi:** pindahkan seluruh penghapusan ke satu RPC/Edge Function transaksional.
 
-### H-06 — Mode offline tidak berfungsi (laten) dan konten tidak tersedia offline
-- **Lokasi:** `profile_service.dart:12`, `riwayat_service.dart`, `simbolku_service.dart`, `tutorial_isyarat_service.dart` (`Supabase.instance` di field initializer); `jadwalku_screen.dart:379`
-- **Penyebab:** `Supabase.instance` diakses sebelum inisialisasi akan error; SimbolKu, penyimpanan jadwal, tutorial isyarat, riwayat, dan profil akan crash. Konten SimbolKu/IngatKu hanya dari database.
-- **Dampak:** **Saat ini laten**, karena tanpa backend Home tidak dapat dicapai. Akan muncul begitu akses offline ditambahkan. Papan komunikasi AAC kosong pada instalasi tanpa jaringan.
-- **Keyakinan:** Terbukti secara statis; belum direproduksi.
+### H-06 — Mode offline terbatas dan konten tidak tersedia offline — SEBAGIAN
+- **Sudah diperbaiki (Tahap 01):** crash akibat `Supabase.instance` diakses tanpa backend (sempat direproduksi lewat test di empat service).
+- **Masih terbuka:** tanpa backend, aplikasi berhenti di layar login; Home tidak dapat dicapai. Konten SimbolKu/IngatKu hanya dari database, jadi papan AAC kosong pada instalasi tanpa jaringan. Dikerjakan di Tahap 07.
 
 ### H-07 — Tidak ada peran caregiver/operator maupun pengelolaan konten
 - **Dampak:** Arahan dosen #8 dan #9 belum terpenuhi; konten sama untuk semua anak dan hanya bisa diubah lewat dashboard. "Kontak Pendamping" hanyalah daftar kontak.
 - **Keyakinan:** Terbukti. Status: **NEEDS IMPLEMENTATION**.
 
-### H-08 — Tidak ada automated test dan CI
+### H-08 — Test masih minim dan belum ada CI — SEBAGIAN
 - **Dampak:** Regresi tidak terdeteksi saat memperbaiki bug.
-- **Keyakinan:** Terbukti (tidak ada folder `test/`).
+- **Kondisi:** Tahap 01 menambah test konfigurasi, inisialisasi, dan smoke test offline. Logika jadwal, model, dan layar lain belum diuji.
 
 ### H-09 — Belum siap Play Store
 - **Lokasi:** `android/app/build.gradle.kts:38`, `AndroidManifest.xml`, `proguard-rules.pro`
@@ -89,6 +87,7 @@ Terakhir diperbarui: 2026-12-10 (Tahap 00). Semua berstatus **OPEN**; belum ada 
 | M-08 | Alur auth belum lengkap | `auth_service.dart`, layar auth | Tanpa reset password, listener session, deep link verifikasi; Google Sign-In & anonymous butuh konfigurasi server | Terbukti (kode); konfigurasi UNKNOWN |
 | M-09 | Post-processor BISINDO nonaktif; akurasi model tidak terdokumentasi | `isyaratku_provider.dart:218-225` | Hasil BISINDO bisa tidak stabil | Terbukti (nonaktif); akurasi UNKNOWN |
 | M-10 | Klaim privasi "100% lokal, suara tidak dikirim" perlu diverifikasi | `privacy_policy_screen.dart`, CaptionKu | `speech_to_text` memakai recognizer Android yang dapat memproses di server penyedia | Dugaan |
+| M-12 | Build APK gagal `Java heap space` saat Jetifier dengan `-Xmx2G` | `android/gradle.properties` | Terjadi sekali pada Tahap 01; berhasil dengan `GRADLE_OPTS=-Dorg.gradle.jvmargs=-Xmx4G`. Konfigurasi tidak diubah. Peringatan lain: dukungan Kotlin 2.2.20 akan dihentikan Flutter | Terbukti |
 | M-11 | Aksesibilitas minim | seluruh UI | Hanya sedikit `Semantics`/`tooltip`; belum diuji TalkBack/ukuran font | Dugaan (perlu audit khusus) |
 
 ## LOW
@@ -101,6 +100,7 @@ Terakhir diperbarui: 2026-12-10 (Tahap 00). Semua berstatus **OPEN**; belum ada 
 | L-04 | `AudioRecorder` tidak di-dispose; listener `onPlayerComplete` menumpuk | `jadwalku_screen.dart` |
 | L-05 | Tidak ada penanganan lifecycle kamera; teks status debug tampil di preview | `camera_preview_box.dart` |
 | L-06 | Kode tidak terpakai: `WelcomeProfileScreen`, `LocalDbService`, `ActivityModel`, `UserProfileModel` (kolom `nama` ≠ `full_name`) | `screens/`, `services/`, `models/` — **jangan dihapus tanpa persetujuan** |
+| L-08 | Heap dump `*.hprof` (± 1,4 GB) tidak di-ignore Git bila Gradle kehabisan memori | `.gitignore` |
 | L-07 | 57 info `deprecated_member_use` (51 `withOpacity`, 4 opsi STT, `anonKey`, `ringStream`) | `flutter analyze` |
 
 ## INFORMATIONAL

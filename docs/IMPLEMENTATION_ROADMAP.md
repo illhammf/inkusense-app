@@ -5,7 +5,7 @@ Terakhir diperbarui: 2026-12-10. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMP
 | Tahap | Nama | Prioritas | Bergantung pada | Status |
 |---|---|---|---|---|
 | 00 | Audit & dokumentasi | P0 | — | COMPLETED |
-| 01 | Konfigurasi backend termuat | P0 | project Supabase (dari pemilik proyek) untuk verifikasi login | NOT STARTED |
+| 01 | Konfigurasi backend termuat | P0 | project Supabase (dari pemilik proyek) untuk verifikasi login | BLOCKED (kode selesai) |
 | 02 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | BLOCKED |
 | 03 | Keamanan & alur autentikasi | P0 | 01 (C-02 bisa lebih dulu) | NOT STARTED |
 | 04 | Baseline test | P1 | — | NOT STARTED |
@@ -25,10 +25,12 @@ Terakhir diperbarui: 2026-12-10. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMP
 - [x] Source code aplikasi tidak diubah.
 
 ### 01 — Konfigurasi backend (C-01)
-- [ ] `.env` lokal terbaca aplikasi; log menunjukkan Supabase terinisialisasi.
-- [ ] `.env.example` tanpa nilai tersedia; `.env` tetap di luar Git.
-- [ ] Hanya anon/publishable key yang dipakai.
-- [ ] Register, login, restart (session bertahan), dan logout diuji di perangkat.
+- [x] `.env` terdaftar sebagai asset dan terbaca (diuji dengan test dan isi APK).
+- [x] `.env.example` tanpa nilai tersedia; `.env` tetap di luar Git.
+- [x] Aplikasi dapat dibangun tanpa kredensial asli; tanpa crash saat backend tidak tersedia (test).
+- [x] Secret/`service_role` key ditolak; petunjuk konfigurasi di `README.md`.
+- [ ] Log Supabase terinisialisasi dengan konfigurasi **asli** — BLOCKED: kredensial dari pemilik.
+- [ ] Register, login, restart (session bertahan), dan logout diuji di perangkat — BLOCKED: kredensial dan perangkat.
 
 ### 02 — Database & RLS (H-01, H-05)
 - [ ] Skema project lama diperiksa/diekspor, atau dipastikan tidak ada.

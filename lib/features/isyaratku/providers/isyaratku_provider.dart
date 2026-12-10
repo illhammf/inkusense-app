@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../services/supabase_service.dart';
 import '../services/dictionary_service.dart';
 import '../services/gesture_recognition_service.dart';
 import '../services/landmark_service.dart';
@@ -324,7 +324,7 @@ class IsyaratKuProvider extends ChangeNotifier {
     if (textToSave.isEmpty) return false;
 
     try {
-      final supabase = Supabase.instance.client;
+      final supabase = SupabaseService().client;
       final user = supabase.auth.currentUser;
 
       if (user != null) {

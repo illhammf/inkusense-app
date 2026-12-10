@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_service.dart';
 import '../models/riwayat_model.dart';
 
 /// Service untuk mengelola riwayat aktivitas pengguna
@@ -8,9 +9,9 @@ class RiwayatService {
   factory RiwayatService() => _instance;
   RiwayatService._internal();
 
-  final SupabaseClient _client = Supabase.instance.client;
+  SupabaseClient get _client => SupabaseService().client;
 
-  String? get _userId => _client.auth.currentUser?.id;
+  String? get _userId => SupabaseService().currentUser?.id;
 
   /// Mengambil semua riwayat aktivitas dari berbagai tabel dan menggabungkannya
   Future<List<RiwayatModel>> getAllRiwayat() async {
@@ -67,7 +68,7 @@ class RiwayatService {
     Map<String, dynamic>? detail,
     String? status,
   }) async {
-    final user = _client.auth.currentUser;
+    final user = SupabaseService().currentUser;
     if (user == null || user.isAnonymous) return null;
     
     try {

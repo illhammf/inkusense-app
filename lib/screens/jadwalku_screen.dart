@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/supabase_service.dart';
 import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -376,7 +376,7 @@ class _JadwalkuScreenState extends State<JadwalkuScreen> {
 
   // Menyimpan jadwal ke list
   void _saveSchedule() {
-    final isAnonymous = Supabase.instance.client.auth.currentUser?.isAnonymous ?? false;
+    final isAnonymous = SupabaseService().currentUser?.isAnonymous ?? false;
     if (isAnonymous) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
