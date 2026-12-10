@@ -1,6 +1,6 @@
 # InkuSense — Matriks RLS (Tahap 03A, usulan)
 
-Terakhir diperbarui: 2026-12-10. **Contoh SQL di sini belum pernah dijalankan atau diuji.** Keamanan harus dibuktikan dengan skenario di bagian 5.
+Terakhir diperbarui: 2026-12-10 (Tahap 03B). **Contoh SQL di sini belum pernah dijalankan atau diuji.** Keamanan harus dibuktikan dengan skenario di bagian 5. Koreksi dari validasi 03B (`DATABASE_DESIGN.md` bagian 13) sudah dimasukkan: satu owner per anak (V-01, V-04), akses konten sebelum login (V-14), dan pola policy berbasis daftar anak (V-20).
 
 ## 1. Prinsip
 
@@ -21,7 +21,7 @@ Singkatan: **O** owner, **E** editor, **V** viewer anak terkait; **Self** baris 
 | profiles | Self | — (trigger) | Self (full_name, phone) | — (cascade) | — |
 | kontak_pendamping | Self | Self | Self (nama, nomor_telepon, hubungan) | Self | — |
 | child_profiles | O, E, V | — (RPC `create_child_profile`) | O, E | O | — |
-| child_caregivers | Self; O untuk anaknya | — (RPC) | O (kolom role) | O; Self (keluar) | — |
+| child_caregivers | Self; O untuk anaknya | — (RPC) | — (alih kepemilikan lewat RPC, v2) | O untuk baris non-owner; Self keluar bila bukan owner | — |
 | app_operators | Self | — | — | — | — |
 | communication_events | O, E, V | O, E; `recorded_by = auth.uid()` | — | O, E | — |
 | quiz_attempts | O, E, V | O, E; sda | — | O, E | — |
@@ -36,6 +36,10 @@ Singkatan: **O** owner, **E** editor, **V** viewer anak terkait; **Self** baris 
 | caregiver_invitations (v2) | O | O (via RPC) | — | O | — |
 
 `—` pada INSERT berarti tidak ada policy dan tidak ada grant untuk klien.
+
+**Konten sebelum login (V-14, menunggu keputusan):** kolom "Tamu" berarti tamu anonim yang sudah sign-in. Role `anon` (belum sign-in sama sekali) tidak mendapat hak, sehingga sinkronisasi konten saat aplikasi dibuka sebelum login akan ditolak dan memakai cache.
+
+**Aturan owner (V-01, V-04):** maksimal satu `owner` per anak (unique index parsial). Owner tidak dapat dihapus dari `child_caregivers` oleh klien; anak dihapus atau kepemilikan dialihkan lewat RPC.
 
 RLS tidak membatasi kolom, jadi pembatasan "kolom tertentu" memakai grant per kolom, contoh `grant update (full_name, phone) on public.profiles to authenticated`.
 
@@ -72,6 +76,8 @@ revoke execute on all functions in schema private from public, anon;
 grant usage on schema private to authenticated;
 grant execute on all functions in schema private to authenticated;
 ```
+
+Untuk tabel bervolume besar (riwayat), policy sebaiknya memakai `child_id in (select private.my_child_ids())` agar daftar anak dihitung sekali per query, bukan sekali per baris (V-20). Contoh di bagian 4 masih memakai `child_role` untuk kejelasan.
 
 Risiko: fungsi ini melewati RLS. Karena itu hanya menjawab tentang **pemanggil sendiri** (tanpa parameter user), `search_path` dikosongkan, dan tidak diekspos lewat Data API. `private.is_operator()` dibuat dengan pola yang sama.
 
@@ -155,11 +161,12 @@ Akun: **A** (owner anak X), **B** (tanpa relasi), **C** (viewer anak X), **D** (
 | 4 | B insert `child_caregivers` untuk X | ditolak |
 | 5 | C membaca / menulis data X | boleh / ditolak |
 | 6 | D mengubah role atau menghapus anak X | ditolak |
-| 7 | A menghapus atau menurunkan dirinya sebagai owner terakhir | ditolak |
+| 7 | A menghapus atau menurunkan dirinya sebagai owner; A menambah owner kedua | ditolak |
 | 8 | A mengubah kartu pribadi menjadi global (`owner_child_id = null`) | ditolak |
 | 9 | A (bukan operator) menulis konten global | ditolak |
 | 10 | G membaca konten / menulis event, kontak | boleh / ditolak |
 | 11 | N membaca tabel apa pun | ditolak |
 | 12 | B membaca file `child-media` milik X | ditolak |
 | 13 | A membaca `kontak_pendamping` atau `profiles` milik B | 0 baris |
-| 14 | Setelah A hapus akun (ada D, tanpa owner lain) | ditolak sampai kepemilikan dialihkan |
+| 14 | A hapus akun saat anak X masih punya D (lewat Edge Function **dan** lewat dashboard) | ditolak dengan pesan jelas sampai kepemilikan dialihkan |
+| 15 | Tamu G meningkatkan akun menjadi akun email | baris `profiles` terbentuk; akses data privat mengikuti akun baru |

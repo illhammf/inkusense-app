@@ -160,3 +160,20 @@ Tidak ada: tahap dokumentasi. Contoh SQL dan diagram belum divalidasi.
 
 ### Berikutnya
 Persetujuan desain dan jawaban keputusan, lalu Tahap 03B.
+
+## 2026-12-10 — Tahap 03B: Inspeksi database read-only & validasi desain
+
+### Aktivitas
+Menyusun query inspeksi read-only dan panduan menjalankannya, lalu meninjau ulang desain 03A dengan keputusan pemilik project.
+
+### File
+Baru: `docs/sql/00_database_introspection.sql` (24 query), `docs/sql/README.md`. Diperbarui: `DATABASE_DESIGN.md` (keputusan, bagian 13 validasi), `DATABASE_RLS_MATRIX.md`, `DATABASE_ERD.md`, `DATABASE_IMPLEMENTATION_PLAN.md` (implementasi menjadi 03C), roadmap, log ini.
+
+### Koreksi desain utama
+Satu owner per anak; pengalihan kepemilikan lewat RPC (v2); hapus akun dari dashboard ditolak dengan pesan jelas bila anak masih punya pendamping lain; tamu tidak mendapat baris `profiles`; backfill `profiles` untuk akun yang sudah ada; `birth_year` dihapus.
+
+### Pengujian
+Tidak ada SQL yang dijalankan, baik di Supabase maupun lokal. Sintaks query belum divalidasi terhadap database. File SQL diperiksa otomatis: hanya berisi `SELECT` (24 statement), tanpa kata kunci penulisan di luar komentar dan label teks.
+
+### Berikutnya
+Pemilik project menjalankan Q01–Q24 dan menyerahkan hasilnya; setelah ditinjau, Tahap 03C (migration).

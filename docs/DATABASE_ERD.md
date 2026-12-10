@@ -1,6 +1,6 @@
 # InkuSense — ERD (Tahap 03A, usulan)
 
-Terakhir diperbarui: 2026-12-10. Belum diterapkan. Detail kolom: [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
+Terakhir diperbarui: 2026-12-10 (Tahap 03B). Belum diterapkan. Koreksi validasi: `birth_year` dihapus (V-23) dan maksimal satu `owner` per anak (V-01); lihat `DATABASE_DESIGN.md` bagian 13. Detail kolom: [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
 
 ## 1. v1
 
@@ -161,7 +161,7 @@ erDiagram
 | Relasi | Kardinalitas | Alasan | Saat induk dihapus |
 |---|---|---|---|
 | auth.users → profiles | 1 : 1 | Data akun di luar schema Auth | cascade |
-| auth.users ↔ child_profiles | N : M lewat `child_caregivers` | Satu pendamping banyak anak; satu anak banyak pendamping | relasi cascade; anak diatur `purge_owned_children` |
+| auth.users ↔ child_profiles | N : M lewat `child_caregivers` | Satu pendamping banyak anak; satu anak banyak pendamping, tepat satu di antaranya `owner` | relasi cascade; anak diatur `purge_owned_children` |
 | child_profiles → communication_events, quiz_attempts, schedules | 1 : N | Data milik anak, bukan milik akun, sehingga semua pendamping melihat data yang sama | cascade |
 | auth.users → events/attempts/cards (pencatat) | 0..1 : N | Atribusi, bukan kepemilikan | set null |
 | card_categories → communication_cards | 1 : N | Satu kartu satu kategori (sesuai tab pada mockup dan kode) | restrict |

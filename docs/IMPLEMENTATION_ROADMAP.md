@@ -7,7 +7,7 @@ Terakhir diperbarui: 2026-12-10. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMP
 | 00 | Audit & dokumentasi | P0 | — | COMPLETED |
 | 01 | Konfigurasi backend termuat | P0 | project Supabase (dari pemilik proyek) untuk verifikasi login | BLOCKED (kode selesai) |
 | 02 | Keamanan & sesi autentikasi | P0 | 01; dashboard Supabase untuk verifikasi | BLOCKED (kode selesai) |
-| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | IN PROGRESS (03A desain selesai, menunggu persetujuan) |
+| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | IN PROGRESS (03A desain, 03B query inspeksi siap; menunggu hasil inspeksi) |
 | 04 | Baseline test | P1 | — | NOT STARTED |
 | 05 | Stabilisasi bug jadwal & riwayat | P1 | 04; 03 untuk riwayat | NOT STARTED |
 | 06 | Papan komunikasi visual 3×3 | P1 | 04 | NOT STARTED |
@@ -45,7 +45,10 @@ Catatan 2026-12-10: nomor 02 dan 03 ditukar mengikuti urutan pemilik proyek (aut
 
 ### 03 — Database & RLS (H-01, H-05)
 - [x] 03A: desain, ERD, RLS, dan rencana di `DATABASE_*.md`.
-- [ ] Desain disetujui pemilik project.
+- [x] Keputusan desain 1–7 disetujui (2026-12-10).
+- [x] 03B: query inspeksi read-only dan panduan (`docs/sql/`); validasi desain V-01–V-26.
+- [ ] Hasil inspeksi dari pemilik project ditinjau.
+- [ ] Koreksi validasi disetujui.
 - [ ] Kondisi database diperiksa (schema `public` kosong menurut pemilik; function, trigger, policy belum diperiksa).
 - [ ] Migration di `supabase/migrations/` dengan foreign key dan index.
 - [ ] RLS aktif di semua tabel; uji dua akun membuktikan tidak bisa membaca/mengubah data satu sama lain.

@@ -1,6 +1,6 @@
 # InkuSense — Desain Database (Tahap 03A)
 
-Terakhir diperbarui: 2026-12-10. **Status: USULAN, menunggu persetujuan.** Belum ada SQL yang dijalankan, belum ada migration.
+Terakhir diperbarui: 2026-12-10 (Tahap 03B). **Status: USULAN.** Keputusan 1–7 sudah dijawab (bagian 12); temuan validasi dan koreksi ada di bagian 13 dan **mengalahkan** isi bagian sebelumnya bila bertentangan. Belum ada SQL yang dijalankan, belum ada migration.
 
 Dokumen terkait: [DATABASE_ERD.md](DATABASE_ERD.md), [DATABASE_RLS_MATRIX.md](DATABASE_RLS_MATRIX.md), [DATABASE_IMPLEMENTATION_PLAN.md](DATABASE_IMPLEMENTATION_PLAN.md).
 
@@ -32,7 +32,7 @@ Mockup memuat tombol **"Pengasuh"**, kategori **Semua / Kebutuhan / Kegiatan / P
 | Storage bucket, pengaturan Auth (provider, confirm email) | **[?]** belum diperiksa |
 | Default grant Data API untuk tabel baru | **[?]** belum diperiksa; desain menulis grant secara eksplisit |
 
-Query pemeriksaan read-only ada di `DATABASE_IMPLEMENTATION_PLAN.md` langkah 0.
+Query pemeriksaan read-only: `docs/sql/00_database_introspection.sql` (panduan `docs/sql/README.md`). Hasilnya belum ada.
 
 ## 3. Audit source code
 
@@ -287,14 +287,80 @@ Selain PK/unique di atas: setiap FK yang dipakai filter diberi index; urutan riw
 | 8 | Asumsi: satu anak ↔ banyak pendamping, satu pendamping ↔ banyak anak; anak tidak punya login sendiri | Sesuai spesifikasi |
 | 9 | Asumsi: kategori kartu dikelola operator saja | Caregiver membuat kartu, bukan kategori |
 
-## 12. Keputusan yang dibutuhkan
+## 12. Keputusan (disetujui 2026-12-10, Tahap 03B)
 
-| # | Pertanyaan | Saran |
-|---|---|---|
-| 1 | Riwayat **wajib** terikat profil anak (aplikasi meminta membuat profil sebelum menyimpan)? | Ya |
-| 2 | Apakah mockup "TemanBicara AAC" target resmi (nama, kategori Kebutuhan/Kegiatan/Perasaan)? | Konfirmasi; skema mendukung keduanya |
-| 3 | Log "Menambah Jadwal" tidak lagi dibuat, dan riwayat JadwalKu baru muncul lagi di v2. Setuju? | Setuju |
-| 4 | Undang pendamping kedua: perlu di v1? | Tidak, v2 |
-| 5 | Kontak pendamping tetap per akun, bukan per anak? | Tetap per akun |
-| 6 | Siapa operator pertama, dan dari mana gambar/teks konten awal? | Anda sebagai operator; sumber gambar harus berlisensi |
-| 7 | Tamu: hanya membaca konten, tanpa data cloud? | Ya |
+| # | Keputusan |
+|---|---|
+| 1 | Fitur personal yang terikat data anak memerlukan profil anak lebih dulu |
+| 2 | Nama resmi tetap **InkuSense**; mockup "TemanBicara AAC" hanya referensi desain dari dosen |
+| 3 | Log palsu "Menambah Jadwal" dihapus; riwayat perubahan/penyelesaian jadwal ditunda ke v2; fungsi JadwalKu yang ada tidak dihapus |
+| 4 | Relasi caregiver–anak many-to-many sejak v1; alur undangan ditunda ke v2 |
+| 5 | Kontak pendamping tetap per akun |
+| 6 | Akun pemilik proyek calon operator pertama; hak operator hanya lewat mekanisme administratif; pengguna tidak bisa mengubah role sendiri |
+| 7 | Tamu hanya membaca konten publik |
+
+Masih terbuka: sumber gambar/teks konten awal beserta lisensinya.
+
+## 13. Validasi desain (Tahap 03B)
+
+Status: **KOREKSI** = desain diubah oleh catatan ini · **KEPUTUSAN** = perlu jawaban pemilik project · **ASUMSI** = dibuktikan lewat hasil inspeksi atau uji · **CATATAN** = risiko yang diterima/didokumentasikan.
+
+### 13.1 Kepemilikan profil anak dan relasi caregiver
+
+| ID | Status | Temuan | Usulan |
+|---|---|---|---|
+| V-01 | KOREKSI | Desain 03A mengizinkan banyak `owner` per anak dan owner mengubah `role`. Owner A bisa menurunkan atau mengeluarkan owner B, dan aturan hapus akun menjadi rumit | **Tepat satu `owner` per anak**: unique index parsial `(child_id) where role = 'owner'`. Klien tidak punya hak UPDATE pada `child_caregivers` |
+| V-02 | KOREKSI | Pengalihan kepemilikan disebut di alur hapus akun, tetapi tidak ada mekanismenya | RPC `transfer_child_ownership(child_id, new_owner)` (v2): hanya owner, target harus sudah pendamping anak itu dan bukan tamu, satu transaksi (owner lama → editor, target → owner) |
+| V-03 | CATATAN | Di v1 belum ada undangan, jadi setiap anak hanya punya satu pendamping (owner). Kasus "owner pergi, pendamping lain tertinggal" baru muncul di v2 | Skema many-to-many tetap dibuat di v1 (keputusan 4); aturan v2 diuji saat undangan dibuat |
+| V-04 | KOREKSI | `child_caregivers` DELETE: owner bisa menghapus dirinya sendiri | DELETE hanya untuk baris non-owner: owner mengeluarkan editor/viewer; editor/viewer keluar sendiri. Owner keluar = hapus anak atau alihkan dulu |
+| V-05 | KEPUTUSAN | Tidak ada batas jumlah profil anak per akun | Usul batas wajar di RPC `create_child_profile` (mis. 10) untuk mencegah penyalahgunaan |
+
+### 13.2 Penghapusan akun dan data anak
+
+| ID | Status | Temuan | Usulan |
+|---|---|---|---|
+| V-06 | KOREKSI | Bila akun dihapus langsung dari dashboard (bukan lewat Edge Function), trigger `protect_last_owner` akan menolak cascade dan penghapusan akun gagal dengan error yang membingungkan | `purge_owned_children` (sebelum hapus `auth.users`) menghapus semua anak yang pengguna itu satu-satunya pendampingnya; bila anak masih punya pendamping lain, **tolak dengan pesan jelas** (alihkan kepemilikan dulu). Perilaku sama dari dashboard dan Edge Function |
+| V-07 | ASUMSI | `storage.objects` mungkin punya foreign key ke `auth.users` yang menghalangi penghapusan akun | Dibuktikan lewat Q07 |
+| V-08 | KEPUTUSAN | Hapus akun menghapus riwayat anak secara permanen, padahal riwayat mungkin dipakai sebagai data penelitian | Hak penghapusan pengguna didahulukan. Data penelitian hanya diambil lewat ekspor anonim yang disetujui sebelum penghapusan. Konfirmasi dengan dosen |
+| V-09 | CATATAN | File Storage dihapus sebelum akun; bila penghapusan akun gagal, file sudah hilang | Diterima (03A). Edge Function bersifat dapat diulang |
+
+### 13.3 Profil akun dan tamu
+
+| ID | Status | Temuan | Usulan |
+|---|---|---|---|
+| V-10 | KOREKSI | Tamu juga dibuat di `auth.users`; trigger `handle_new_user` 03A akan membuat baris `profiles` untuk setiap tamu | Trigger melewati `is_anonymous = true`; tambah trigger `after update of is_anonymous` untuk tamu yang meningkatkan akunnya |
+| V-11 | KOREKSI | Akun yang sudah dibuat saat uji Tahap 02 tidak punya baris `profiles`. Kode lama memanggil `profiles.insert` saat update kosong, dan insert tidak diizinkan RLS, sehingga edit profil akan gagal | Migration menyertakan **backfill** `profiles` dari `auth.users` non-tamu. Q20 menunjukkan jumlahnya |
+| V-12 | KOREKSI | Google mengirim nama di metadata `full_name` atau `name` | Trigger memakai `coalesce` kedua kunci |
+| V-13 | ASUMSI | Policy tamu bergantung pada klaim JWT `is_anonymous` | Dibuktikan dengan uji akun tamu (skenario RLS 10); versi Auth dilihat di Q19 |
+| V-14 | KEPUTUSAN | Konten hanya untuk `authenticated` (termasuk tamu). Aplikasi menyinkronkan IngatKu di latar belakang saat dibuka **sebelum login**; permintaan itu akan ditolak dan diam-diam memakai cache. Setelah login, konten diambil normal | Usul: tetap `authenticated` saja (role `anon` tanpa hak). Alternatif: beri `anon` hak baca konten agar tersedia sebelum login. Perilaku dicek di perangkat |
+| V-15 | CATATAN | `IsyaratKuProvider` menulis riwayat untuk tamu; setelah RLS aktif, simpan akan ditolak | Sesuai keputusan 7; kode diubah pada tahap implementasi (M-07) |
+
+### 13.4 Operator
+
+| ID | Status | Temuan | Usulan |
+|---|---|---|---|
+| V-16 | CATATAN | Aplikasi belum punya UI pengelolaan konten. Di v1 konten diisi lewat dashboard/SQL Editor yang berjalan sebagai `postgres` dan melewati RLS | Policy operator tetap dibuat untuk tahap caregiver/operator; `app_operators` hanya diisi lewat SQL Editor dan tidak punya hak tulis apa pun dari klien |
+| V-17 | CATATAN | Akses dashboard Supabase = akses penuh ke semua data anak | Aktifkan MFA pada akun Supabase; jangan bagikan akses dashboard |
+
+### 13.5 Isolasi data dan keamanan
+
+| ID | Status | Temuan | Usulan |
+|---|---|---|---|
+| V-18 | ASUMSI | Supabase biasanya memberi hak penuh tabel baru di `public` kepada `anon` dan `authenticated` | Q11 membuktikan; migration tetap `revoke` lalu `grant` eksplisit |
+| V-19 | ASUMSI | Schema `private` tidak boleh diekspos Data API | Q22 / Settings → API |
+| V-20 | KOREKSI | `private.child_role(child_id)` dipanggil per baris; lambat pada riwayat besar | Policy memakai `child_id in (select private.my_child_ids())` (fungsi mengembalikan anak milik pemanggil) |
+| V-21 | CATATAN | View di PostgreSQL melewati RLS secara bawaan | Bila nanti ada view: `with (security_invoker = true)` |
+| V-22 | CATATAN | Kode lama menghapus riwayat/kontak hanya dengan `id` | Aman setelah RLS; skenario uji 1 dan 13 membuktikannya |
+
+### 13.6 Data pribadi anak
+
+| ID | Status | Temuan | Usulan |
+|---|---|---|---|
+| V-23 | KOREKSI | `birth_year` tidak dipakai fitur mana pun, dan arahan dosen #8 justru melarang penyamarataan berdasarkan usia | **Hapus `birth_year` dari v1** |
+| V-24 | CATATAN | `display_name` bisa berisi nama lengkap anak | UI menyarankan nama panggilan |
+| V-25 | KEPUTUSAN | `text_content` dapat memuat informasi kesehatan ("sakit", "BAB") dan ucapan orang lain (CaptionKu) | Tentukan masa simpan riwayat; untuk sekarang disimpan sampai dihapus pendamping |
+| V-26 | KEPUTUSAN | Persetujuan orang tua/wali belum dicatat di mana pun | Konfirmasi dengan dosen sebelum ada tabel persetujuan; tidak dibuat sekarang |
+
+### 13.7 Asumsi yang belum terbukti (menunggu hasil inspeksi)
+
+Schema `public` kosong; tidak ada fungsi/trigger/policy/bucket sisa; tidak ada trigger di `auth.users`; nama tabel lama (`profiles` dan lainnya) tidak ada di schema lain; provider Auth yang aktif; paket dan backup project.
