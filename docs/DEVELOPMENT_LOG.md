@@ -143,3 +143,20 @@ Test layar mengabaikan overflow tata letak dan assertion `ListTile background co
 Tahap 03: skema database dan RLS.
 
 Tidak ada commit, push, atau staging.
+
+## 2026-12-10 — Tahap 03A: Desain database & RLS
+
+### Aktivitas
+Audit akses data di seluruh `lib/`, pembacaan mockup, lalu perancangan. Tidak ada SQL dijalankan, tidak ada migration, tidak ada kode aplikasi yang diubah.
+
+### File
+Baru: `DATABASE_DESIGN.md`, `DATABASE_ERD.md`, `DATABASE_RLS_MATRIX.md`, `DATABASE_IMPLEMENTATION_PLAN.md`. Diperbarui: roadmap, known issues, log ini.
+
+### Keputusan desain (usulan)
+Data anak terikat `child_profiles` dengan relasi banyak-ke-banyak; enam tabel `riwayat_*` diganti `communication_events` dan `quiz_attempts`; hapus akun lewat Edge Function.
+
+### Pengujian
+Tidak ada: tahap dokumentasi. Contoh SQL dan diagram belum divalidasi.
+
+### Berikutnya
+Persetujuan desain dan jawaban keputusan, lalu Tahap 03B.

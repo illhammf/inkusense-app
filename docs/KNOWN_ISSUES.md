@@ -91,6 +91,8 @@ Terakhir diperbarui: 2026-12-10 (Tahap 02). Berstatus **OPEN** kecuali disebut l
 | M-12 | Build APK gagal `Java heap space` saat Jetifier dengan `-Xmx2G` | `android/gradle.properties` | Terjadi sekali pada Tahap 01; berhasil dengan `GRADLE_OPTS=-Dorg.gradle.jvmargs=-Xmx4G`. Konfigurasi tidak diubah. Peringatan lain: dukungan Kotlin 2.2.20 akan dihentikan Flutter | Terbukti |
 | M-13 | `android:allowBackup` tidak diset (default aktif) | `AndroidManifest.xml` | Token sesi SDK (SharedPreferences, tidak terenkripsi) dan backup lama yang memuat password dapat ikut tersalin. Perlu keputusan pemilik proyek: `allowBackup="false"` juga mematikan backup jadwal lokal | Terbukti (konfigurasi) |
 | M-14 | Logout offline tidak mencabut token di server | `auth_service.dart` | Sesi di perangkat terhapus, tetapi refresh token tetap berlaku di server sampai dicabut/kedaluwarsa | Terbukti (perilaku SDK) |
+| M-15 | Mockup `docs/tampilan_rancangan/` berbeda dari aplikasi: nama "TemanBicara AAC", mode Pengasuh, kategori kartu lain | desain produk | Perlu keputusan target produk sebelum konten diisi | Terbukti |
+| M-16 | Transkripsi CaptionKu dapat memuat ucapan orang lain dan disimpan ke akun; kebijakan privasi belum menyebutnya | `captionku_screen.dart`, `privacy_policy_screen.dart` | Privasi pihak ketiga | Terbukti (alur) |
 | M-11 | Aksesibilitas minim | seluruh UI | Hanya sedikit `Semantics`/`tooltip`; belum diuji TalkBack/ukuran font | Dugaan (perlu audit khusus) |
 
 ## LOW
