@@ -1,6 +1,6 @@
-# InkuSense — Matriks RLS (Tahap 03A, usulan)
+# InkuSense — Matriks RLS (usulan)
 
-Terakhir diperbarui: 2026-12-10 (Tahap 03B). **Contoh SQL di sini belum pernah dijalankan atau diuji.** Keamanan harus dibuktikan dengan skenario di bagian 5. Koreksi dari validasi 03B (`DATABASE_DESIGN.md` bagian 13) sudah dimasukkan: satu owner per anak (V-01, V-04), akses konten sebelum login (V-14), dan pola policy berbasis daftar anak (V-20).
+Terakhir diperbarui: 2026-12-19 (Tahap 03B lanjutan). **Contoh SQL di sini belum pernah dijalankan atau diuji.** Keamanan harus dibuktikan dengan skenario di bagian 5. Koreksi dari validasi 03B (`DATABASE_DESIGN.md` bagian 13) sudah dimasukkan: satu owner per anak (V-01, V-04), konten hanya untuk `authenticated` (V-14, diputuskan), dan pola policy berbasis daftar anak (V-20).
 
 ## 1. Prinsip
 
@@ -27,17 +27,23 @@ Singkatan: **O** owner, **E** editor, **V** viewer anak terkait; **Self** baris 
 | quiz_attempts | O, E, V | O, E; sda | — | O, E | — |
 | card_categories | semua `authenticated` | Op | Op | Op | baca |
 | communication_cards (global) | semua `authenticated` bila aktif; Op semua | Op | Op | Op | baca |
-| communication_cards (pribadi anak) | O, E, V | O, E | O, E (bukan owner_child_id) | O, E | — |
+| communication_cards (pribadi anak) | O, E, V | O, E | O, E (bukan owner_child_id, bukan card_type `starter`) | O, E | — |
+| card_category_links | ikut kartu (global: semua `authenticated`; pribadi: O, E, V) | global: Op; pribadi: O, E anak pemilik kartu | — (hapus lalu tambah) | sama dengan INSERT | baca (global) |
+| category_starters | semua `authenticated` | Op | Op | Op | baca |
 | ingatku_data, tutorial_isyaratku_data, isyaratku_kamus | semua `authenticated` | Op | Op | Op | baca |
-| schedules (v2) | O, E, V | O, E | O, E | O, E | — |
-| schedule_completions (v2) | O, E, V | O, E | O, E | O, E | — |
+| schedules | O, E, V | O, E; `created_by = auth.uid()` | O, E (bukan child_id) | O, E | — |
+| schedule_completions | O, E, V (lewat jadwal) | O, E; `recorded_by = auth.uid()` | O, E | O, E | — |
 | child_card_settings (v2) | O, E, V | O, E | O, E | O, E | — |
 | communication_event_cards (v2) | ikut event | ikut event (O, E) | — | cascade | — |
 | caregiver_invitations (v2) | O | O (via RPC) | — | O | — |
 
 `—` pada INSERT berarti tidak ada policy dan tidak ada grant untuk klien.
 
-**Konten sebelum login (V-14, menunggu keputusan):** kolom "Tamu" berarti tamu anonim yang sudah sign-in. Role `anon` (belum sign-in sama sekali) tidak mendapat hak, sehingga sinkronisasi konten saat aplikasi dibuka sebelum login akan ditolak dan memakai cache.
+**Konten hanya untuk `authenticated` (V-14, diputuskan 2026-12-19):** kolom "Tamu" berarti tamu anonim yang sudah sign-in. Role `anon` (belum sign-in sama sekali) tidak mendapat hak, sehingga sinkronisasi konten saat aplikasi dibuka sebelum login akan ditolak dan memakai cache.
+
+**Tautan kartu–kategori:** policy membaca `owner_child_id` kartu yang ditautkan, sehingga pendamping anak A tidak bisa memasukkan kartu pribadi anak B ke kategori mana pun. `category_starters` hanya boleh merujuk kartu global `starter` (trigger).
+
+**Hak bawaan database (hasil Q11):** tabel baru di `public` otomatis memberi TRUNCATE/REFERENCES/TRIGGER/MAINTAIN kepada `anon` dan `authenticated`, dan function baru bisa dijalankan PUBLIC. Setiap migration wajib `revoke all on <tabel> from anon, authenticated` dan `revoke execute on function <f> from public, anon` sebelum memberi grant yang dibutuhkan.
 
 **Aturan owner (V-01, V-04):** maksimal satu `owner` per anak (unique index parsial). Owner tidak dapat dihapus dari `child_caregivers` oleh klien; anak dihapus atau kepemilikan dialihkan lewat RPC.
 
@@ -170,3 +176,8 @@ Akun: **A** (owner anak X), **B** (tanpa relasi), **C** (viewer anak X), **D** (
 | 13 | A membaca `kontak_pendamping` atau `profiles` milik B | 0 baris |
 | 14 | A hapus akun saat anak X masih punya D (lewat Edge Function **dan** lewat dashboard) | ditolak dengan pesan jelas sampai kepemilikan dialihkan |
 | 15 | Tamu G meningkatkan akun menjadi akun email | baris `profiles` terbentuk; akses data privat mengikuti akun baru |
+| 16 | A menautkan kartu pribadi anak lain (milik B) ke kategori | ditolak |
+| 17 | C (viewer) membuat/mengubah jadwal atau menandai selesai untuk X | ditolak |
+| 18 | B membaca jadwal atau status jadwal anak X | 0 baris |
+| 19 | A membuat anak ke-11 | ditolak |
+| 20 | `anon` / `authenticated` menjalankan TRUNCATE pada tabel aplikasi | ditolak |

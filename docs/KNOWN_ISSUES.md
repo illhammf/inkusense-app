@@ -91,8 +91,10 @@ Terakhir diperbarui: 2026-12-10 (Tahap 02). Berstatus **OPEN** kecuali disebut l
 | M-12 | Build APK gagal `Java heap space` saat Jetifier dengan `-Xmx2G` | `android/gradle.properties` | Terjadi sekali pada Tahap 01; berhasil dengan `GRADLE_OPTS=-Dorg.gradle.jvmargs=-Xmx4G`. Konfigurasi tidak diubah. Peringatan lain: dukungan Kotlin 2.2.20 akan dihentikan Flutter | Terbukti |
 | M-13 | `android:allowBackup` tidak diset (default aktif) | `AndroidManifest.xml` | Token sesi SDK (SharedPreferences, tidak terenkripsi) dan backup lama yang memuat password dapat ikut tersalin. Perlu keputusan pemilik proyek: `allowBackup="false"` juga mematikan backup jadwal lokal | Terbukti (konfigurasi) |
 | M-14 | Logout offline tidak mencabut token di server | `auth_service.dart` | Sesi di perangkat terhapus, tetapi refresh token tetap berlaku di server sampai dicabut/kedaluwarsa | Terbukti (perilaku SDK) |
-| M-15 | Mockup `docs/tampilan_rancangan/` berbeda dari aplikasi: nama "TemanBicara AAC", mode Pengasuh, kategori kartu lain | desain produk | Perlu keputusan target produk sebelum konten diisi | Terbukti |
+| M-15 | Mockup `docs/tampilan_rancangan/` berbeda dari aplikasi: nama "TemanBicara AAC", mode Pengasuh, kategori kartu lain | desain produk | Diputuskan 2026-12-19: nama tetap InkuSense, mockup jadi referensi; kategori Kebutuhan/Kegiatan/Perasaan. Warna kartu di mockup tidak konsisten antartab (`DATABASE_DESIGN.md` 14.2) | Terbukti |
 | M-16 | Transkripsi CaptionKu dapat memuat ucapan orang lain dan disimpan ke akun; kebijakan privasi belum menyebutnya | `captionku_screen.dart`, `privacy_policy_screen.dart` | Privasi pihak ketiga | Terbukti (alur) |
+| M-17 | Site URL Supabase masih `http://localhost:3000` dan Redirect URLs kosong, padahal Confirm email aktif | dashboard Auth | Tautan verifikasi email gagal dibuka di HP (akun tetap terverifikasi). **NEEDS USER ACTION** bersama deep link (M-08) | Terbukti (dashboard) |
+| M-18 | Koneksi MCP read-only untuk AI memakai role yang melewati RLS | konfigurasi Claude Code | Dapat membaca semua data, termasuk data anak di masa depan. Saat ini database kosong. Putuskan sebelum ada data asli (V-27) | Terbukti (Q24, cek sesi) |
 | M-11 | Aksesibilitas minim | seluruh UI | Hanya sedikit `Semantics`/`tooltip`; belum diuji TalkBack/ukuran font | Dugaan (perlu audit khusus) |
 
 ## LOW

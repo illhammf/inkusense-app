@@ -1,8 +1,15 @@
-# InkuSense — ERD (Tahap 03A, usulan)
+# InkuSense — ERD (usulan)
 
-Terakhir diperbarui: 2026-12-10 (Tahap 03B). Belum diterapkan. Koreksi validasi: `birth_year` dihapus (V-23) dan maksimal satu `owner` per anak (V-01); lihat `DATABASE_DESIGN.md` bagian 13. Detail kolom: [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
+Terakhir diperbarui: 2026-12-19 (Tahap 03B lanjutan). Belum diterapkan. Detail kolom dan alasan: [DATABASE_DESIGN.md](DATABASE_DESIGN.md) bagian 6, 13, 14.
 
-## 1. v1
+Perubahan sejak 03A:
+- `birth_year` dihapus (V-23).
+- Satu `owner` per anak (V-01).
+- Kartu dapat masuk beberapa kategori lewat `card_category_links`.
+- Ditambah `category_starters` dan `color_role`.
+- `schedules` dan `schedule_completions` pindah ke v1.
+
+## 1. v1 — akun, anak, dan riwayat
 
 ```mermaid
 erDiagram
@@ -13,11 +20,11 @@ erDiagram
     child_profiles ||--|{ child_caregivers : "didampingi"
     child_profiles ||--o{ communication_events : "berkomunikasi"
     child_profiles ||--o{ quiz_attempts : "mengerjakan"
-    child_profiles |o--o{ communication_cards : "memiliki kartu pribadi"
-    card_categories ||--o{ communication_cards : "mengelompokkan"
+    child_profiles ||--o{ schedules : "punya jadwal"
+    schedules ||--o{ schedule_completions : "status per tanggal"
     auth_users |o--o{ communication_events : "mencatat"
     auth_users |o--o{ quiz_attempts : "mencatat"
-    auth_users |o--o{ communication_cards : "membuat"
+    auth_users |o--o{ schedules : "membuat"
 
     profiles {
         uuid id PK "FK auth.users"
@@ -37,14 +44,13 @@ erDiagram
     child_profiles {
         uuid id PK
         text display_name
-        smallint birth_year
         numeric tts_rate
         boolean ai_suggestions_enabled
     }
     child_caregivers {
         uuid child_id PK "FK"
         uuid user_id PK "FK"
-        text role "owner, editor, viewer"
+        text role "satu owner per anak"
     }
     communication_events {
         uuid id PK
@@ -63,6 +69,34 @@ erDiagram
         smallint total_questions
         timestamptz occurred_at
     }
+    schedules {
+        uuid id PK
+        uuid child_id FK
+        uuid card_id FK
+        text title
+        date start_date
+        time time_of_day
+        text timezone
+        text repeat_rule
+    }
+    schedule_completions {
+        uuid schedule_id PK "FK"
+        date occurrence_date PK
+        text status
+    }
+```
+
+## 2. v1 — kartu komunikasi
+
+```mermaid
+erDiagram
+    card_categories ||--o{ card_category_links : "berisi"
+    communication_cards ||--o{ card_category_links : "masuk ke"
+    card_categories ||--o{ category_starters : "dibuka dengan"
+    communication_cards ||--o{ category_starters : "dipakai sebagai pembuka"
+    child_profiles |o--o{ communication_cards : "memiliki kartu pribadi"
+    communication_cards |o--o{ schedules : "menggambarkan"
+
     card_categories {
         uuid id PK
         text slug UK
@@ -71,18 +105,29 @@ erDiagram
     }
     communication_cards {
         uuid id PK
-        uuid category_id FK
         uuid owner_child_id FK "null = global"
+        text card_type "word, phrase, starter"
         text label
         text spoken_text
-        text card_type
+        text color_role
         text image_path
         text icon_name
+        int sort_order
         boolean is_active
+    }
+    card_category_links {
+        uuid card_id PK "FK"
+        uuid category_id PK "FK"
+        int sort_order
+    }
+    category_starters {
+        uuid category_id PK "FK"
+        smallint position PK
+        uuid card_id FK
     }
 ```
 
-Konten referensi tanpa relasi:
+## 3. v1 — konten referensi (tanpa relasi)
 
 ```mermaid
 erDiagram
@@ -106,34 +151,16 @@ erDiagram
     }
 ```
 
-## 2. Tambahan v2
+## 4. Tambahan v2
 
 ```mermaid
 erDiagram
-    child_profiles ||--o{ schedules : "punya jadwal"
-    communication_cards |o--o{ schedules : "menggambarkan"
-    schedules ||--o{ schedule_completions : "status per tanggal"
     child_profiles ||--o{ child_card_settings : "menyesuaikan"
     communication_cards ||--o{ child_card_settings : "disesuaikan"
     communication_events ||--o{ communication_event_cards : "tersusun dari"
     communication_cards |o--o{ communication_event_cards : "dipakai"
     child_profiles ||--o{ caregiver_invitations : "mengundang"
 
-    schedules {
-        uuid id PK
-        uuid child_id FK
-        uuid card_id FK
-        text title
-        date start_date
-        time time_of_day
-        text timezone
-        text repeat_rule
-    }
-    schedule_completions {
-        uuid schedule_id PK "FK"
-        date occurrence_date PK
-        text status
-    }
     child_card_settings {
         uuid child_id PK "FK"
         uuid card_id PK "FK"
@@ -156,14 +183,17 @@ erDiagram
     }
 ```
 
-## 3. Kardinalitas dan alasan
+## 5. Kardinalitas dan alasan
 
 | Relasi | Kardinalitas | Alasan | Saat induk dihapus |
 |---|---|---|---|
 | auth.users → profiles | 1 : 1 | Data akun di luar schema Auth | cascade |
 | auth.users ↔ child_profiles | N : M lewat `child_caregivers` | Satu pendamping banyak anak; satu anak banyak pendamping, tepat satu di antaranya `owner` | relasi cascade; anak diatur `purge_owned_children` |
 | child_profiles → communication_events, quiz_attempts, schedules | 1 : N | Data milik anak, bukan milik akun, sehingga semua pendamping melihat data yang sama | cascade |
-| auth.users → events/attempts/cards (pencatat) | 0..1 : N | Atribusi, bukan kepemilikan | set null |
-| card_categories → communication_cards | 1 : N | Satu kartu satu kategori (sesuai tab pada mockup dan kode) | restrict |
+| schedules → schedule_completions | 1 : N | Satu status per jadwal per tanggal | cascade |
+| auth.users → events/attempts/cards/schedules (pencatat) | 0..1 : N | Atribusi, bukan kepemilikan | set null |
+| communication_cards ↔ card_categories | N : M lewat `card_category_links` | Kartu yang sama tampil di beberapa tab (makan, mandi, sikat gigi, istirahat, sakit), dengan urutan sendiri per tab | link cascade dari kartu; kategori restrict |
+| card_categories → category_starters → communication_cards | 1 : N : 1 | Pembuka kalimat per tab ("saya mau", "saya merasa") | cascade dari kategori; kartu restrict |
+| communication_cards → schedules | 0..1 : N | Gambar aktivitas dan sumber saran | set null |
 | child_profiles → communication_cards | 0..1 : N | Null = kartu global; terisi = kartu pribadi | cascade |
 | auth.users → kontak_pendamping | 1 : N | Mengikuti perilaku aplikasi sekarang | cascade |

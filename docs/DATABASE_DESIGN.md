@@ -1,6 +1,6 @@
 # InkuSense — Desain Database (Tahap 03A)
 
-Terakhir diperbarui: 2026-12-10 (Tahap 03B). **Status: USULAN.** Keputusan 1–7 sudah dijawab (bagian 12); temuan validasi dan koreksi ada di bagian 13 dan **mengalahkan** isi bagian sebelumnya bila bertentangan. Belum ada SQL yang dijalankan, belum ada migration.
+Terakhir diperbarui: 2026-12-19 (Tahap 03B lanjutan). **Status: USULAN, belum diterapkan.** Keputusan di bagian 12; validasi di bagian 13 (semua KOREKSI disetujui); desain kartu dari mockup di bagian 14. Bagian 12–14 **mengalahkan** isi bagian sebelumnya bila bertentangan. Belum ada SQL yang dijalankan, belum ada migration.
 
 Dokumen terkait: [DATABASE_ERD.md](DATABASE_ERD.md), [DATABASE_RLS_MATRIX.md](DATABASE_RLS_MATRIX.md), [DATABASE_IMPLEMENTATION_PLAN.md](DATABASE_IMPLEMENTATION_PLAN.md).
 
@@ -24,15 +24,20 @@ Mockup memuat tombol **"Pengasuh"**, kategori **Semua / Kebutuhan / Kegiatan / P
 
 ## 2. Kondisi database
 
+Diperiksa 2026-12-19 lewat koneksi read-only; rincian di `docs/sql/01_inspection_results.md`.
+
 | Item | Status |
 |---|---|
-| Project Supabase, region Singapore, Nano, Healthy | Dilaporkan pemilik, tidak diverifikasi |
-| Schema `public` tanpa tabel/view aplikasi | Dilaporkan pemilik (Table Editor) |
-| Functions, triggers, extensions, policies, schema lain | **[?]** belum diperiksa |
-| Storage bucket, pengaturan Auth (provider, confirm email) | **[?]** belum diperiksa |
-| Default grant Data API untuk tabel baru | **[?]** belum diperiksa; desain menulis grant secara eksplisit |
-
-Query pemeriksaan read-only: `docs/sql/00_database_introspection.sql` (panduan `docs/sql/README.md`). Hasil cek dashboard 2026-12-19 ada di `docs/sql/01_inspection_results.md`; hasil query SQL belum ada.
+| Project | `xiuxpanpxzmzljlggmeh`, Singapore, Nano, paket Free, tanpa backup |
+| Schema `public` | **Kosong**: 0 tabel, 0 view, 0 policy. Satu function bawaan Supabase (`rls_auto_enable`) |
+| Schema lain | Hanya schema bawaan Supabase; tidak ada tabel lama |
+| Trigger di `auth.users` | Tidak ada |
+| Storage | 0 bucket, 0 policy |
+| Extension | `pgcrypto`, `uuid-ossp`, `pg_stat_statements`, `supabase_vault`, `plpgsql` |
+| Akun Auth | 0 |
+| RLS otomatis tabel baru di `public` | Aktif (event trigger `ensure_rls`) |
+| Hak bawaan tabel baru | `anon`/`authenticated` mendapat TRUNCATE, REFERENCES, TRIGGER, MAINTAIN; harus dicabut di migration |
+| Auth | Email + Confirm email aktif; Anonymous dan Google mati; Site URL `http://localhost:3000` |
 
 ## 3. Audit source code
 
@@ -103,7 +108,7 @@ RPC: `delete_user_account` (tanpa parameter). Edge Function, Storage, Realtime: 
 
 ## 5. Daftar tabel
 
-**v1** (dibutuhkan agar fitur yang ada berjalan dengan model anak):
+**v1:**
 
 | Tabel | Mengapa perlu |
 |---|---|
@@ -114,12 +119,15 @@ RPC: `delete_user_account` (tanpa parameter). Edge Function, Storage, Realtime: 
 | `communication_events` | Pengganti 4 tabel riwayat komunikasi |
 | `quiz_attempts` | Skor IngatKu (bukan komunikasi) |
 | `card_categories`, `communication_cards` | Pengganti `simbolku_data`; konten global + per anak |
+| `card_category_links` | Satu kartu di beberapa kategori, berurutan (bagian 14) |
+| `category_starters` | Kata pembuka per kategori (bagian 14) |
+| `schedules`, `schedule_completions` | JadwalKu per anak (keputusan 11) |
 | `ingatku_data`, `tutorial_isyaratku_data`, `isyaratku_kamus` | Dipakai kode; konten referensi |
 | `app_operators` | Menentukan siapa boleh mengubah konten global |
 
-**v2** (dibuat saat fiturnya dibangun): `schedules`, `schedule_completions`, `child_card_settings`, `communication_event_cards`, `caregiver_invitations`.
+**v2** (dibuat saat fiturnya dibangun): `child_card_settings`, `communication_event_cards`, `caregiver_invitations`.
 
-**Tidak dibuat:** `riwayat_*`, `riwayat_aktivitas`, tabel role/permission umum (cukup `child_caregivers.role` dan `app_operators`), tabel ekspresi atau kebutuhan terpisah (cukup kategori kartu), tabel saran AI, tabel preferensi akun (belum ada kebutuhan), level komunikasi (belum didefinisikan produk).
+**Tidak dibuat:** `riwayat_*`, `riwayat_aktivitas`, tabel role/permission umum (cukup `child_caregivers.role` dan `app_operators`), tabel ekspresi atau kebutuhan terpisah (cukup kategori kartu), tabel saran AI, tabel preferensi akun, level komunikasi.
 
 ## 6. Rancangan kolom
 
@@ -146,14 +154,13 @@ Tanpa `email`: sumbernya `auth.users`. Perlu ubah `profile_service.updateProfile
 |---|---|---|
 | id | uuid PK | |
 | display_name | text | not null, ≤ 60; boleh nama panggilan |
-| birth_year | smallint | null; check 1900–2100 |
 | tts_rate | numeric(3,2) | null; check 0.10–1.00 (kode memakai 0.5) |
 | ai_suggestions_enabled | boolean | not null default false |
 | created_at, updated_at | timestamptz | |
 
-Sengaja **tanpa** diagnosis, tanggal lahir lengkap, atau foto (minimalkan data anak).
+Sengaja **tanpa** usia/tahun lahir (V-23), diagnosis, atau foto (minimalkan data anak).
 
-**`child_caregivers`**: child_id uuid FK cascade; user_id uuid FK `auth.users` cascade; role text check in (`owner`,`editor`,`viewer`); created_at. PK `(child_id, user_id)`. Index `(user_id)`. Aturan: setiap anak selalu punya ≥ 1 `owner` (trigger).
+**`child_caregivers`**: child_id uuid FK cascade; user_id uuid FK `auth.users` cascade; role text check in (`owner`,`editor`,`viewer`); created_at. PK `(child_id, user_id)`. Index `(user_id)`. **Tepat satu `owner` per anak**: unique index parsial `(child_id) where role = 'owner'` (V-01). Maksimal 10 anak per akun, diperiksa di RPC `create_child_profile` (V-05).
 
 **`app_operators`**: user_id uuid PK FK `auth.users` cascade; created_at. Diisi hanya lewat dashboard.
 
@@ -178,26 +185,30 @@ Index `(child_id, occurred_at desc)`, `(recorded_by)`. Tidak ada update (riwayat
 
 ### 6.3 Konten
 
-**`card_categories`**: id; slug text unique not null; name text not null; sort_order int not null default 0; is_active boolean not null default true; created_at; updated_at. "Semua" bukan baris, hanya tampilan.
+**`card_categories`**: id; slug text unique not null; name text not null; sort_order int not null default 0; is_active boolean not null default true; created_at; updated_at. Isi awal: `kebutuhan`, `kegiatan`, `perasaan`. "Semua" bukan baris, hanya tampilan.
 
 **`communication_cards`**
 
 | Kolom | Tipe | Aturan |
 |---|---|---|
 | id | uuid PK | |
-| category_id | uuid | not null FK `card_categories` **restrict** |
 | owner_child_id | uuid | null = kartu global; FK `child_profiles` cascade |
+| card_type | text | not null default `word`; check in (`word`, `phrase`, `starter`) |
 | label | text | not null, ≤ 60 |
-| spoken_text | text | null = ucapkan label |
-| card_type | text | `word` / `phrase` (ungkapan cepat di mockup), default `word` |
+| spoken_text | text | null = ucapkan label; wajib untuk `phrase` |
+| color_role | text | not null; check in (`orang`, `aksi`, `perasaan`, `sosial`, `benda`) (bagian 14.2) |
 | image_path | text | null; lokasi di Storage |
 | icon_name | text | null; fallback ikon yang sudah didukung `SimbolModel` |
-| sort_order | int | not null default 0 |
+| sort_order | int | not null default 0; urutan di tampilan "Semua" |
 | is_active | boolean | not null default true |
 | created_by | uuid | FK `auth.users` set null |
 | created_at, updated_at | timestamptz | |
 
-Index `(category_id)`, `(owner_child_id, sort_order)`.
+Index `(owner_child_id, sort_order)`. Kolom `category_id` dari 03A **dihapus**, diganti tabel penghubung.
+
+**`card_category_links`**: card_id uuid FK `communication_cards` cascade; category_id uuid FK `card_categories` restrict; sort_order int not null; PK `(card_id, category_id)`; index `(category_id, sort_order)`. Kartu `starter` tidak ditautkan ke kategori (trigger menolak).
+
+**`category_starters`**: category_id uuid FK cascade; position smallint check 1–5; card_id uuid FK `communication_cards` restrict; PK `(category_id, position)`. Kartu yang dirujuk harus `card_type = 'starter'` dan global (trigger memeriksa).
 
 **`ingatku_data`**: id bigint identity PK; kategori, nama_objek, deskripsi text not null; cara_penggunaan text null; gambar_url, pertanyaan, pilihan_a–pilihan_d, jawaban_benar text not null; check `jawaban_benar in (pilihan_a, pilihan_b, pilihan_c, pilihan_d)` (kuis membandingkan teks) ; created_at; updated_at.
 
@@ -205,10 +216,36 @@ Index `(category_id)`, `(owner_child_id, sort_order)`.
 
 **`isyaratku_kamus`**: id bigint identity PK; kata text not null unique.
 
-### 6.4 v2
+### 6.4 Jadwal (v1)
 
-- **`schedules`**: id; child_id FK cascade; card_id FK `communication_cards` set null (gambar aktivitas); title text not null; start_date date; time_of_day time; timezone text not null default `Asia/Jakarta`; repeat_rule `none`/`daily`/`weekly` (pemetaan dari Tidak/Harian/Mingguan); is_active; created_by; timestamps. Urutan aktivitas = `time_of_day`. Index `(child_id, start_date)`.
-- **`schedule_completions`**: PK `(schedule_id, occurrence_date)`; status `done`/`skipped`; recorded_by; recorded_at. Menggantikan `hiddenDates`.
+**`schedules`**
+
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | uuid PK | dibuat klien (aman diulang saat sinkronisasi) |
+| child_id | uuid | not null, FK `child_profiles` cascade |
+| card_id | uuid | null, FK `communication_cards` set null; gambar aktivitas dan sumber saran kartu |
+| title | text | not null, tidak kosong, ≤ 80 |
+| start_date | date | not null |
+| time_of_day | time | not null |
+| timezone | text | not null default `Asia/Jakarta` |
+| repeat_rule | text | not null default `none`; check in (`none`, `daily`, `weekly`); dari Tidak/Harian/Mingguan. Mingguan = hari yang sama dengan `start_date` (seperti kode sekarang) |
+| is_active | boolean | not null default true |
+| created_by | uuid | FK `auth.users` set null |
+| created_at, updated_at | timestamptz | |
+
+Index `(child_id, start_date)`. Urutan aktivitas dalam sehari = `time_of_day`.
+
+**`schedule_completions`**: schedule_id FK cascade; occurrence_date date; status text check in (`done`, `skipped`); recorded_by FK set null; recorded_at timestamptz default now(). PK `(schedule_id, occurrence_date)`. Menggantikan `hiddenDates` ("Selesai untuk hari ini" = `done`).
+
+**Tetap lokal di perangkat:** nada dering, jenis nada, path rekaman/musik, URI, dan ID alarm Android. Aplikasi menyimpan pemetaan `schedule_id` → ID alarm secara lokal; ini juga memperbaiki H-03.
+
+**Sinkronisasi (usulan saya, detail di 03C-4):** ID dibuat klien; penghapusan = hard delete; saat online aplikasi mengambil ulang semua jadwal anak aktif (volumenya kecil), sehingga jadwal yang dihapus di perangkat lain ikut hilang; konflik diselesaikan dengan `updated_at` terbaru.
+
+**Keputusan 3 vs keputusan 11:** status per tanggal disimpan di v1, tetapi **tidak ditampilkan sebagai entri Riwayat** sampai v2.
+
+### 6.5 v2
+
 - **`child_card_settings`**: PK `(child_id, card_id)`; is_hidden boolean; sort_order int null. Menyembunyikan/mengurutkan kartu global per anak.
 - **`communication_event_cards`**: PK `(event_id, position)`; card_id FK set null; label text not null (salinan sengaja, agar riwayat tetap benar bila kartu diubah/dihapus).
 - **`caregiver_invitations`**: id; child_id; role `editor`/`viewer`; code_hash text unique; expires_at; used_at; used_by; created_by. Kode asli tidak disimpan.
@@ -299,7 +336,18 @@ Selain PK/unique di atas: setiap FK yang dipakai filter diberi index; urutan riw
 | 6 | Akun pemilik proyek calon operator pertama; hak operator hanya lewat mekanisme administratif; pengguna tidak bisa mengubah role sendiri |
 | 7 | Tamu hanya membaca konten publik |
 
-Masih terbuka: sumber gambar/teks konten awal beserta lisensinya.
+Tambahan 2026-12-19:
+
+| # | Keputusan |
+|---|---|
+| 8 | Semua butir KOREKSI di bagian 13 disetujui |
+| 9 | V-05: maksimal 10 profil anak per akun |
+| 10 | V-14: konten hanya untuk `authenticated` (termasuk tamu yang sudah sign-in) |
+| 11 | `schedules` dan `schedule_completions` masuk v1; undangan pendamping tetap v2 |
+| 12 | Satu kartu dapat masuk beberapa kategori lewat tabel penghubung berurutan |
+| 13 | Kategori: Kebutuhan, Kegiatan, Perasaan; "Semua" hanya tampilan |
+
+Menunggu jawaban dosen: V-08, V-25, V-26. Masih terbuka: sumber gambar/teks konten awal beserta lisensinya, serta keputusan di bagian 14.6.
 
 ## 13. Validasi desain (Tahap 03B)
 
@@ -313,15 +361,15 @@ Status: **KOREKSI** = desain diubah oleh catatan ini · **KEPUTUSAN** = perlu ja
 | V-02 | KOREKSI | Pengalihan kepemilikan disebut di alur hapus akun, tetapi tidak ada mekanismenya | RPC `transfer_child_ownership(child_id, new_owner)` (v2): hanya owner, target harus sudah pendamping anak itu dan bukan tamu, satu transaksi (owner lama → editor, target → owner) |
 | V-03 | CATATAN | Di v1 belum ada undangan, jadi setiap anak hanya punya satu pendamping (owner). Kasus "owner pergi, pendamping lain tertinggal" baru muncul di v2 | Skema many-to-many tetap dibuat di v1 (keputusan 4); aturan v2 diuji saat undangan dibuat |
 | V-04 | KOREKSI | `child_caregivers` DELETE: owner bisa menghapus dirinya sendiri | DELETE hanya untuk baris non-owner: owner mengeluarkan editor/viewer; editor/viewer keluar sendiri. Owner keluar = hapus anak atau alihkan dulu |
-| V-05 | KEPUTUSAN | Tidak ada batas jumlah profil anak per akun | Usul batas wajar di RPC `create_child_profile` (mis. 10) untuk mencegah penyalahgunaan |
+| V-05 | **DIPUTUSKAN** | Tidak ada batas jumlah profil anak per akun | Maksimal 10, diperiksa di RPC `create_child_profile` |
 
 ### 13.2 Penghapusan akun dan data anak
 
 | ID | Status | Temuan | Usulan |
 |---|---|---|---|
 | V-06 | KOREKSI | Bila akun dihapus langsung dari dashboard (bukan lewat Edge Function), trigger `protect_last_owner` akan menolak cascade dan penghapusan akun gagal dengan error yang membingungkan | `purge_owned_children` (sebelum hapus `auth.users`) menghapus semua anak yang pengguna itu satu-satunya pendampingnya; bila anak masih punya pendamping lain, **tolak dengan pesan jelas** (alihkan kepemilikan dulu). Perilaku sama dari dashboard dan Edge Function |
-| V-07 | ASUMSI | `storage.objects` mungkin punya foreign key ke `auth.users` yang menghalangi penghapusan akun | Dibuktikan lewat Q07 |
-| V-08 | KEPUTUSAN | Hapus akun menghapus riwayat anak secara permanen, padahal riwayat mungkin dipakai sebagai data penelitian | Hak penghapusan pengguna didahulukan. Data penelitian hanya diambil lewat ekspor anonim yang disetujui sebelum penghapusan. Konfirmasi dengan dosen |
+| V-07 | **TERBUKTI** | `storage.objects` mungkin punya foreign key ke `auth.users` | Q07: tidak ada FK dari Storage; penghapusan akun tidak terhalang |
+| V-08 | MENUNGGU DOSEN | Hapus akun menghapus riwayat anak secara permanen, padahal riwayat mungkin dipakai sebagai data penelitian | Hak penghapusan pengguna didahulukan. Data penelitian hanya diambil lewat ekspor anonim yang disetujui sebelum penghapusan. Konfirmasi dengan dosen |
 | V-09 | CATATAN | File Storage dihapus sebelum akun; bila penghapusan akun gagal, file sudah hilang | Diterima (03A). Edge Function bersifat dapat diulang |
 
 ### 13.3 Profil akun dan tamu
@@ -329,10 +377,10 @@ Status: **KOREKSI** = desain diubah oleh catatan ini · **KEPUTUSAN** = perlu ja
 | ID | Status | Temuan | Usulan |
 |---|---|---|---|
 | V-10 | KOREKSI | Tamu juga dibuat di `auth.users`; trigger `handle_new_user` 03A akan membuat baris `profiles` untuk setiap tamu | Trigger melewati `is_anonymous = true`; tambah trigger `after update of is_anonymous` untuk tamu yang meningkatkan akunnya |
-| V-11 | KOREKSI | Akun yang sudah dibuat saat uji Tahap 02 tidak punya baris `profiles`. Kode lama memanggil `profiles.insert` saat update kosong, dan insert tidak diizinkan RLS, sehingga edit profil akan gagal | Migration menyertakan **backfill** `profiles` dari `auth.users` non-tamu. Q20 menunjukkan jumlahnya |
+| V-11 | KOREKSI | Q20: saat ini 0 akun. Bila akun dibuat sebelum migration, akun itu tidak punya baris `profiles`. Kode lama memanggil `profiles.insert` saat update kosong, dan insert tidak diizinkan RLS, sehingga edit profil akan gagal | Migration menyertakan **backfill** `profiles` dari `auth.users` non-tamu. Q20 menunjukkan jumlahnya |
 | V-12 | KOREKSI | Google mengirim nama di metadata `full_name` atau `name` | Trigger memakai `coalesce` kedua kunci |
-| V-13 | ASUMSI | Policy tamu bergantung pada klaim JWT `is_anonymous` | Dibuktikan dengan uji akun tamu (skenario RLS 10); versi Auth dilihat di Q19 |
-| V-14 | KEPUTUSAN | Konten hanya untuk `authenticated` (termasuk tamu). Aplikasi menyinkronkan IngatKu di latar belakang saat dibuka **sebelum login**; permintaan itu akan ditolak dan diam-diam memakai cache. Setelah login, konten diambil normal | Usul: tetap `authenticated` saja (role `anon` tanpa hak). Alternatif: beri `anon` hak baca konten agar tersedia sebelum login. Perilaku dicek di perangkat |
+| V-13 | ASUMSI | Policy tamu bergantung pada klaim JWT `is_anonymous` | Kolom `is_anonymous` ada (Q20). Klaim JWT diuji saat Anonymous sign-ins diaktifkan (saat ini mati) |
+| V-14 | **DIPUTUSKAN: authenticated saja** | Konten hanya untuk `authenticated` (termasuk tamu). Aplikasi menyinkronkan IngatKu di latar belakang saat dibuka **sebelum login**; permintaan itu akan ditolak dan diam-diam memakai cache. Setelah login, konten diambil normal | Usul: tetap `authenticated` saja (role `anon` tanpa hak). Alternatif: beri `anon` hak baca konten agar tersedia sebelum login. Perilaku dicek di perangkat |
 | V-15 | CATATAN | `IsyaratKuProvider` menulis riwayat untuk tamu; setelah RLS aktif, simpan akan ditolak | Sesuai keputusan 7; kode diubah pada tahap implementasi (M-07) |
 
 ### 13.4 Operator
@@ -346,11 +394,13 @@ Status: **KOREKSI** = desain diubah oleh catatan ini · **KEPUTUSAN** = perlu ja
 
 | ID | Status | Temuan | Usulan |
 |---|---|---|---|
-| V-18 | ASUMSI | Supabase biasanya memberi hak penuh tabel baru di `public` kepada `anon` dan `authenticated` | Q11 membuktikan; migration tetap `revoke` lalu `grant` eksplisit |
-| V-19 | ASUMSI | Schema `private` tidak boleh diekspos Data API | Q22 / Settings → API |
+| V-18 | **TERBUKTI SEBAGIAN** | Q11: tabel baru mendapat TRUNCATE/REFERENCES/TRIGGER/MAINTAIN untuk `anon`/`authenticated`; function baru bisa dijalankan PUBLIC | Migration: `revoke all` pada setiap tabel dan `revoke execute ... from public, anon` pada setiap function, lalu grant seperlunya; dijalankan sebagai `postgres` |
+| V-19 | ASUMSI | Schema `private` tidak boleh diekspos Data API | Belum ada. Dashboard: 2 schema diekspos (kemungkinan `public`, `graphql_public`); pastikan namanya dan jangan tambahkan `private` |
 | V-20 | KOREKSI | `private.child_role(child_id)` dipanggil per baris; lambat pada riwayat besar | Policy memakai `child_id in (select private.my_child_ids())` (fungsi mengembalikan anak milik pemanggil) |
 | V-21 | CATATAN | View di PostgreSQL melewati RLS secara bawaan | Bila nanti ada view: `with (security_invoker = true)` |
 | V-22 | CATATAN | Kode lama menghapus riwayat/kontak hanya dengan `id` | Aman setelah RLS; skenario uji 1 dan 13 membuktikannya |
+| V-27 | CATATAN | Koneksi MCP read-only untuk AI memakai role `supabase_read_only_user` yang **melewati RLS** dan dapat membaca semua data, termasuk `auth` | Aman selama belum ada data asli. Putuskan sebelum ada data anak: lepas koneksi atau hanya dipakai pada project uji |
+| V-28 | CATATAN | RLS otomatis untuk tabel baru di `public` aktif | Membantu; migration tetap menulis RLS eksplisit |
 
 ### 13.6 Data pribadi anak
 
@@ -358,9 +408,79 @@ Status: **KOREKSI** = desain diubah oleh catatan ini · **KEPUTUSAN** = perlu ja
 |---|---|---|---|
 | V-23 | KOREKSI | `birth_year` tidak dipakai fitur mana pun, dan arahan dosen #8 justru melarang penyamarataan berdasarkan usia | **Hapus `birth_year` dari v1** |
 | V-24 | CATATAN | `display_name` bisa berisi nama lengkap anak | UI menyarankan nama panggilan |
-| V-25 | KEPUTUSAN | `text_content` dapat memuat informasi kesehatan ("sakit", "BAB") dan ucapan orang lain (CaptionKu) | Tentukan masa simpan riwayat; untuk sekarang disimpan sampai dihapus pendamping |
-| V-26 | KEPUTUSAN | Persetujuan orang tua/wali belum dicatat di mana pun | Konfirmasi dengan dosen sebelum ada tabel persetujuan; tidak dibuat sekarang |
+| V-25 | MENUNGGU DOSEN | `text_content` dapat memuat informasi kesehatan ("sakit", "BAB") dan ucapan orang lain (CaptionKu) | Tentukan masa simpan riwayat; untuk sekarang disimpan sampai dihapus pendamping |
+| V-26 | MENUNGGU DOSEN | Persetujuan orang tua/wali belum dicatat di mana pun | Konfirmasi dengan dosen sebelum ada tabel persetujuan; tidak dibuat sekarang |
 
-### 13.7 Asumsi yang belum terbukti (menunggu hasil inspeksi)
+### 13.7 Asumsi dari 03A — status setelah inspeksi
 
-Schema `public` kosong; tidak ada fungsi/trigger/policy/bucket sisa; tidak ada trigger di `auth.users`; nama tabel lama (`profiles` dan lainnya) tidak ada di schema lain; provider Auth yang aktif; paket dan backup project.
+**Terbukti** (2026-12-19): `public` kosong; tidak ada function/trigger/policy/bucket sisa; tidak ada trigger di `auth.users`; tidak ada tabel lama di schema lain; provider Auth dan paket dicatat di bagian 2.
+
+## 14. Desain kartu dari mockup
+
+Sumber: `docs/tampilan_rancangan/` (4 layar: Semua, Kebutuhan, Kegiatan, Perasaan). Nama aplikasi tetap InkuSense (keputusan 2).
+
+### 14.1 Yang terlihat di mockup
+
+Susunan layar dari atas ke bawah:
+- strip kalimat, sudah berisi kata pembuka;
+- tombol "Ucapkan";
+- baris saran ("Saran AI • …") atau "Bantuan ungkapan";
+- tab kategori;
+- grid kartu 3 kolom.
+
+Beberapa kartu muncul di lebih dari satu tab: makan, mandi, sikat gigi, istirahat, sakit, tolong, senang, sedih.
+
+### 14.2 Warna kartu
+
+Mockup **tidak konsisten**: `tidur` hijau di "Semua" tetapi oranye di "Kegiatan"; `senang` dan `sedih` hijau di "Perasaan" tetapi oranye di "Semua". Pada AAC, warna yang berubah antartab membingungkan anak yang mengenali kartu dari warna dan posisinya.
+
+Aturan usulan:
+1. Warna ditentukan **per kartu** (`communication_cards.color_role`), bukan per kategori atau posisi. Kartu yang sama selalu berwarna sama di semua tab.
+2. Database menyimpan **peran**, bukan kode warna. Kode warna ada di tema aplikasi, sehingga palet bisa diubah dan diuji kontrasnya tanpa mengubah data.
+3. Warna tidak pernah menjadi satu-satunya penanda: label teks selalu tampil, dan kontras teks label minimal 4,5:1.
+4. Kartu pribadi buatan pendamping memilih salah satu peran yang sama; tidak ada warna bebas.
+
+| `color_role` | Warna usulan | Untuk | Contoh |
+|---|---|---|---|
+| `orang` | biru | kata ganti, orang | saya |
+| `aksi` | hijau | kata kerja, kegiatan, kebutuhan tubuh | mau, merasa, makan, mandi, tidur, pipis |
+| `perasaan` | oranye | perasaan dan keadaan tubuh | senang, sedih, takut, capek, sakit, lapar |
+| `sosial` | toska | permintaan tolong, penutup | tolong, selesai |
+| `benda` | netral | benda dan tempat | toilet |
+
+Pemetaan ini mengikuti pola mockup (saya biru, sebagian besar kartu hijau, tolong toska). Perbedaannya, semua kartu perasaan menjadi oranye, sehingga tab Perasaan seluruhnya oranye. **Keputusan 14.6-1.**
+
+### 14.3 Kategori dan urutan
+
+- `card_categories`: `kebutuhan` (1), `kegiatan` (2), `perasaan` (3).
+- Urutan kartu dalam tab = `card_category_links.sort_order`.
+- Tab "Semua" = semua kartu `word` aktif tanpa duplikat, diurutkan `communication_cards.sort_order`. Sembilan kartu pertama mengikuti mockup.
+- Kategori lama di kode (Makan, Minum, Emosi, Aktivitas, Sekolah, Bantuan) diganti saat 03C-4.
+
+### 14.4 Kata pembuka
+
+- `saya`, `mau`, `merasa` adalah kartu `card_type = 'starter'`. Mereka tidak tampil di grid dan tidak ditautkan ke kategori.
+- `category_starters` menentukan isi awal strip kalimat per tab, sesuai mockup:
+  - Kebutuhan dan Kegiatan: "saya mau";
+  - Perasaan: "saya merasa".
+- "Semua" tidak punya baris kategori. Usul: strip memakai pembuka kategori dengan `sort_order` terkecil (Kebutuhan, "saya mau"). **Keputusan 14.6-2.**
+- Pembuka per anak (mis. anak yang belum memakai "saya mau") ditunda ke v2, bersama `child_card_settings`.
+
+### 14.5 Ungkapan cepat dan saran
+
+- **Ungkapan cepat** ("Bantuan ungkapan" di mockup) adalah kartu `card_type = 'phrase'` dengan `spoken_text` berisi kalimat utuh. Mereka ditautkan ke kategori seperti kartu biasa, tetapi tampil di baris ungkapan, bukan di grid. Isinya dikelola operator/pendamping, bukan dibuat AI.
+- **Saran** ("Saran AI • Waktu makan", "Saran AI • Jadwal siang") **tidak disimpan**. Saran dihitung di aplikasi dari jadwal aktif (`schedules.card_id`) dan hanya muncul bila `child_profiles.ai_suggestions_enabled = true`. Aturan saran yang lebih kaya (mis. kartu terkait per aktivitas) dirancang di tahap AI (09).
+- Teks di mockup ("AI hanya memberi saran … tidak menebak perasaan") sejalan dengan arahan #10.
+
+### 14.6 Keputusan yang dibutuhkan
+
+| # | Pertanyaan | Saran |
+|---|---|---|
+| 1 | Warna kartu: (A) mengikuti fungsi kata seperti tabel 14.2, sehingga semua perasaan oranye; atau (B) warna mockup dipertahankan tetapi dikunci per kartu (perasaan sebagian hijau, sebagian oranye) | A |
+| 2 | Kata pembuka di tab "Semua" = "saya mau"? | Ya |
+| 3 | `toilet` dan `selesai` hanya muncul di "Semua" dan saran. Masuk kategori apa? | toilet → Kebutuhan; selesai → Kegiatan |
+| 4 | `berpakaian` (Kegiatan) dan `ganti baju` (Kebutuhan) bermakna hampir sama. Pertahankan keduanya? | Satu kartu `ganti baju` di dua kategori |
+| 5 | `BAB` diucapkan sebagai "buang air besar"? | Ya |
+| 6 | Status jadwal disimpan di v1 tetapi baru muncul di Riwayat pada v2 (bagian 6.4). Sesuai maksud Anda? | Ya |
+
+Daftar kartu awal: `docs/DATABASE_SEED_PLAN.md`.

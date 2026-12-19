@@ -185,3 +185,21 @@ Pemilik project menjalankan Q01–Q24 dan menyerahkan hasilnya; setelah ditinjau
 - Konektor Supabase di sesi ini punya akses tulis, jadi tidak dipakai untuk menjalankan query (instruksi pemilik project). Tidak ada SQL yang dijalankan.
 - Celah ditemukan: Q12 tidak menampilkan fungsi milik extension/`graphql_public`. Ditambahkan Q25.
 
+## 2026-12-19 — Tahap 03B lanjutan: inspeksi read-only & desain kartu
+
+### Inspeksi
+- Koneksi MCP `supabase-inkusense-ro` dipastikan read-only: konfigurasi `read_only=true` untuk project Singapura; sesi `transaction_read_only = on`. Role `supabase_read_only_user` melewati RLS, sehingga angka nol benar-benar kosong.
+- Q01–Q25 dijalankan satu per satu tanpa error. Database kosong: tidak ada tabel aplikasi, policy, bucket, trigger di `auth.users`, maupun akun.
+- Dua function di schema yang diekspos adalah bawaan Supabase: `public.rls_auto_enable` (RLS otomatis, tidak bisa dipanggil langsung) dan placeholder `graphql_public.graphql` (`pg_graphql` tidak terpasang). Keduanya aman.
+- Temuan baru: tabel baru otomatis memberi TRUNCATE/REFERENCES/TRIGGER/MAINTAIN ke `anon`/`authenticated`, dan function baru bisa dijalankan PUBLIC. Migration wajib mencabutnya.
+- Selain Q01–Q25 hanya dijalankan cek sesi, pembacaan isi dua function bawaan, dan ACL-nya. Semuanya SELECT.
+
+### Desain
+- Keputusan pemilik project dicatat: koreksi bagian 13 disetujui; batas 10 anak; konten untuk `authenticated`; jadwal di v1.
+- Kartu lintas kategori (`card_category_links`); warna per kartu lewat `color_role`; kata pembuka (`category_starters`); ungkapan cepat sebagai kartu `phrase`; saran tidak disimpan.
+- `docs/DATABASE_SEED_PLAN.md` baru: 3 kategori, 3 pembuka, 30 kartu kata, 3 ungkapan.
+
+### File
+Diperbarui: `docs/sql/01_inspection_results.md`, `DATABASE_DESIGN.md`, `DATABASE_ERD.md` (ditulis ulang), `DATABASE_RLS_MATRIX.md`, `DATABASE_IMPLEMENTATION_PLAN.md`, roadmap, known issues, log ini. Baru: `DATABASE_SEED_PLAN.md`.
+
+Tidak ada perubahan database, migration, atau kode aplikasi. Tidak ada staging, commit, atau push.
