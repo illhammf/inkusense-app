@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:speech_to_text/speech_recognition_result.dart';
 import '../services/riwayat_service.dart';
+import '../widgets/riwayat_save_feedback.dart';
 
 class CaptionkuScreen extends StatefulWidget {
   const CaptionkuScreen({super.key});
@@ -21,6 +22,7 @@ class _CaptionkuScreenState extends State<CaptionkuScreen>
   // Buffer teks
   String _partialText = '';
   String _finalText = '';
+  bool _isSaving = false;
 
   // Timer durasi
   Timer? _timer;
@@ -171,19 +173,18 @@ class _CaptionkuScreenState extends State<CaptionkuScreen>
     return '$m : $s';
   }
 
+  /// Teks lebih dari 5000 karakter tidak dipotong: hasilnya pesan
+  /// [SaveStatus.tooLong] yang menyebut panjang teks.
   Future<void> _onSimpan() async {
-    if (_finalText.isEmpty) return;
-    await RiwayatService().addRiwayat(
-      fitur: 'CaptionKu',
-      judul: 'Mendengarkan caption',
-      deskripsi: _finalText,
-      status: 'Selesai',
+    if (_isSaving || _finalText.isEmpty) return;
+    setState(() => _isSaving = true);
+    final result = await RiwayatService().saveEvent(
+      kind: RiwayatKind.captionKu,
+      text: _finalText,
     );
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Caption berhasil disimpan ke Riwayat!')),
-      );
-    }
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    showRiwayatSaveResult(context, result);
   }
 
   // ═══════════════════════════════════════════
@@ -442,9 +443,9 @@ class _CaptionkuScreenState extends State<CaptionkuScreen>
           ),
           const SizedBox(height: 16),
           _buildFullButton(
-            label: 'Simpan ke Histori',
+            label: _isSaving ? 'Menyimpan…' : 'Simpan ke Histori',
             color: const Color(0xFF333333),
-            onPressed: _onSimpan,
+            onPressed: _isSaving ? null : _onSimpan,
           ),
         ],
       );
@@ -464,7 +465,7 @@ class _CaptionkuScreenState extends State<CaptionkuScreen>
   Widget _buildFullButton({
     required String label,
     required Color color,
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
     IconData? icon,
     Color textColor = Colors.white,
   }) {

@@ -1,6 +1,6 @@
 # InkuSense — Rencana Implementasi Database (Tahap 03C)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03C-2). **03C-1 dan 03C-1b selesai di project uji Mumbai; 03C-2 selesai di project Singapore:** di kedua project 10 migration dan seed sudah diterapkan, dan uji 176 dari 176 lulus (Storage dan Edge Function BELUM DIUJI). Hasil Singapore dilaporkan pemilik project, tidak diverifikasi langsung oleh AI. Penomoran: 03A desain, 03B inspeksi read-only, 03C implementasi.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-4a). **03C-1 dan 03C-1b selesai di project uji Mumbai; 03C-2 selesai di project Singapore:** di kedua project 10 migration dan seed sudah diterapkan, dan uji 176 dari 176 lulus (Storage dan Edge Function BELUM DIUJI). Hasil Singapore dilaporkan pemilik project, tidak diverifikasi langsung oleh AI. Penomoran: 03A desain, 03B inspeksi read-only, 03C implementasi.
 
 ## Langkah 0 — Pemeriksaan database (Tahap 03B, read-only)
 
@@ -14,7 +14,7 @@ Query: `docs/sql/00_database_introspection.sql` (Q01–Q25). **Selesai 2026-12-1
 | 03C-1b | Perbaikan setelah review: stempel status jadwal, `created_at` riwayat diisi server, `total_questions > 0` (`DATABASE_DESIGN.md` 13.8); persiapan CLI | Uji baru gagal tanpa perbaikan dan lulus dengan perbaikan; 176/176 di project uji. **Status: SELESAI 2026-12-19** |
 | 03C-2 | Terapkan ke project utama **setelah disetujui**, hanya lewat Supabase CLI agar versi migration sama dengan nama file (keputusan 25). Perintah persisnya di `supabase/README.md` | Hasil Langkah 0 sesudahnya cocok dengan migration; uji ulang dengan dua akun. **Status: SELESAI 2026-12-19** (dilaporkan pemilik project, tidak diverifikasi langsung oleh AI): 10 migration dan seed lewat CLI, uji RLS 176/176, Security Advisor sama dengan Mumbai |
 | 03C-3 | Konten: seed kategori, kartu, pembuka, ungkapan (`DATABASE_SEED_PLAN.md`), `ingatku_data`, tutorial, kamus; bucket `content`; operator pertama | Skenario 8–10 lulus; konten tampil di perangkat |
-| 03C-4 | Sesuaikan aplikasi (tabel di bawah) | Test lulus; register → buat profil anak → simpan riwayat → tampil, diuji di perangkat |
+| 03C-4 | Sesuaikan aplikasi (tabel di bawah) | Test lulus; register → buat profil anak → simpan riwayat → tampil, diuji di perangkat. **03C-4a (profil anak, riwayat, profil/hapus akun): SELESAI di kode 2026-12-19**, 149 test lulus, belum diuji di perangkat. Sisa: SimbolKu/konten, jadwal |
 | 03C-5 | Edge Function `delete-account` | Skenario 14 lulus; akun uji terhapus tanpa data yatim |
 | v2 | Undangan pendamping, pengaturan kartu per anak, susunan kartu per kalimat, jadwal di Riwayat, bucket `child-media` | Mengikuti tahap fiturnya |
 
@@ -24,16 +24,16 @@ Urutan dalam 03C-1 (satu file per langkah, `supabase/migrations/20261219000100` 
 
 ## Perubahan aplikasi yang diperlukan (03C-4)
 
-| File | Perubahan |
-|---|---|
-| `services/riwayat_service.dart` | Baca/tulis `communication_events` dan `quiz_attempts` berdasarkan `child_id`; hapus batas 50; hapus cabang `riwayat_aktivitas` |
-| `features/isyaratku/providers/isyaratku_provider.dart` | Simpan lewat `RiwayatService` (tidak menulis tabel langsung) |
-| `features/ingatku/.../result_screen.dart` | Kirim skor sebagai angka, bukan diurai dari teks (M-05) |
-| `services/simbolku_service.dart`, `models/simbol_model.dart` | Baca `communication_cards` + kategori; URL gambar dari path Storage |
-| `services/profile_service.dart` | Tidak mengirim `email`; update tidak memanggil bila tak ada kolom DB; hapus akun lewat Edge Function |
-| Baru: service profil anak | Pilih/buat anak aktif (dapat memakai `WelcomeProfileScreen`) |
-| `screens/jadwalku_screen.dart`, `services/jadwal_service.dart` | Hentikan log "Menambah Jadwal"; simpan jadwal ke `schedules` per anak dengan cache lokal; `hiddenDates` → `schedule_completions`; pemetaan lokal jadwal → ID alarm (sekaligus H-03). Fungsi nada, rekaman, dan alarm tetap |
-| `pages/simbolku_page.dart`, `models/simbol_model.dart` | Kategori Kebutuhan/Kegiatan/Perasaan; kartu lintas kategori; warna dari `color_role`; strip kalimat dengan pembuka. Pembuka bisa dihapus dan tidak boleh dobel bila anak memilih saya/mau/merasa sendiri (`DATABASE_DESIGN.md` 14.4, keputusan 24) |
+| File | Perubahan | Status |
+|---|---|---|
+| `services/riwayat_service.dart` | Baca/tulis `communication_events` dan `quiz_attempts` berdasarkan `child_id`; hapus batas 50; hapus cabang `riwayat_aktivitas` | ✅ 03C-4a (limit tampilan 200 per tabel, tanpa menghapus data) |
+| `features/isyaratku/providers/isyaratku_provider.dart` | Simpan lewat `RiwayatService` (tidak menulis tabel langsung) | ✅ 03C-4a |
+| `features/ingatku/.../result_screen.dart` | Kirim skor sebagai angka, bukan diurai dari teks (M-05) | ✅ 03C-4a |
+| `services/simbolku_service.dart`, `models/simbol_model.dart` | Baca `communication_cards` + kategori; URL gambar dari path Storage | Belum (M-21) |
+| `services/profile_service.dart` | Tidak mengirim `email`; update tidak memanggil bila tak ada kolom DB; hapus akun lewat Edge Function | ✅ 03C-4a untuk email/insert; hapus akun menampilkan "belum tersedia" sampai 03C-5 |
+| Baru: service profil anak | Pilih/buat anak aktif (dapat memakai `WelcomeProfileScreen`) | ✅ 03C-4a (`ChildProfileService`, `ChildGate`, `ActiveChildStore`, `PilihAnakScreen`) |
+| `screens/jadwalku_screen.dart`, `services/jadwal_service.dart` | Hentikan log "Menambah Jadwal"; simpan jadwal ke `schedules` per anak dengan cache lokal; `hiddenDates` → `schedule_completions`; pemetaan lokal jadwal → ID alarm (sekaligus H-03). Fungsi nada, rekaman, dan alarm tetap | Log dihentikan (03C-4a); sisanya belum |
+| `pages/simbolku_page.dart`, `models/simbol_model.dart` | Kategori Kebutuhan/Kegiatan/Perasaan; kartu lintas kategori; warna dari `color_role`; strip kalimat dengan pembuka. Pembuka bisa dihapus dan tidak boleh dobel bila anak memilih saya/mau/merasa sendiri (`DATABASE_DESIGN.md` 14.4, keputusan 24) | Belum (03C-4a hanya mengubah fungsi simpan) |
 
 Desain UI tidak diubah selain alur membuat/memilih profil anak, yang perlu disetujui lebih dulu.
 

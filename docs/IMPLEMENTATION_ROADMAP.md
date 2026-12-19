@@ -7,7 +7,7 @@ Terakhir diperbarui: 2026-12-19. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMP
 | 00 | Audit & dokumentasi | P0 | — | COMPLETED |
 | 01 | Konfigurasi backend termuat | P0 | project Supabase (dari pemilik proyek) untuk verifikasi login | BLOCKED (kode selesai) |
 | 02 | Keamanan & sesi autentikasi | P0 | 01; dashboard Supabase untuk verifikasi | BLOCKED (kode selesai) |
-| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | IN PROGRESS (03C-1, 03C-1b, dan 03C-2 selesai: 10 migration dan seed di Mumbai dan Singapore, uji 176/176 lulus di keduanya; 03C-4a sedang berjalan) |
+| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | IN PROGRESS (03C-1, 03C-1b, dan 03C-2 selesai: 10 migration dan seed di Mumbai dan Singapore, uji 176/176 lulus di keduanya; 03C-4a selesai di kode: profil anak dan riwayat per anak, 149 test lulus, belum diuji di perangkat) |
 | 04 | Baseline test | P1 | — | NOT STARTED |
 | 05 | Stabilisasi bug jadwal & riwayat | P1 | 04; 03 untuk riwayat | NOT STARTED |
 | 06 | Papan komunikasi visual 3×3 | P1 | 04 | NOT STARTED |
@@ -62,6 +62,9 @@ Catatan 2026-12-10: nomor 02 dan 03 ditukar mengikuti urutan pemilik proyek (aut
 - [ ] Hapus akun transaksional di server: bagian database (trigger `purge_owned_children`) lulus di project uji; Edge Function `delete-account` (03C-5) BELUM DIUJI.
 - [x] Security Advisor dicek; hasil Singapore sama dengan Mumbai. M-19 ditutup (2026-12-19, dilaporkan pemilik project, tidak diverifikasi langsung oleh AI).
 - [ ] Hak `service_role` untuk Edge Function diputuskan di 03C-5 (`KNOWN_ISSUES.md` M-20).
+- [x] 03C-4a (kode): profil anak (buat lewat RPC, pilih, anak aktif per akun, "Nanti saja" diingat), gerbang setelah login yang tidak mengunci pengguna, riwayat ke `communication_events`/`quiz_attempts`, tanpa tabel `riwayat_*`, tanpa batas 50, `profiles` tanpa email/insert, hapus akun jujur "belum tersedia". `flutter analyze` tanpa error/warning, `flutter test` 149/149 (2026-12-19).
+- [ ] 03C-4a diuji di HP terhadap project Singapore (langkah di `DEVELOPMENT_LOG.md`, `KNOWN_ISSUES.md` M-22) — NEEDS USER ACTION.
+- [ ] Sisa 03C-4: papan SimbolKu ke `communication_cards` (M-21), jadwal ke `schedules`.
 
 ### 04 — Baseline test (H-08)
 - [ ] `flutter test` berjalan.
@@ -70,7 +73,7 @@ Catatan 2026-12-10: nomor 02 dan 03 ditukar mengikuti urutan pemilik proyek (aut
 ### 05 — Stabilisasi (H-02, H-03, H-04, M-02 – M-05, M-07)
 - [ ] Jadwal massal dapat dihapus dan layar alarm muncul.
 - [ ] Alarm harian/mingguan berbunyi pada periode berikutnya (diuji di perangkat).
-- [ ] Kegagalan simpan menampilkan pesan gagal.
+- [x] Kegagalan simpan riwayat menampilkan pesan gagal dengan alasannya (H-02, dikerjakan di 03C-4a; belum diuji di perangkat).
 
 ### 06 — Papan komunikasi (M-01, M-11)
 - [ ] Grid 3 kolom, 9 kartu terlihat, scroll vertikal, di minimal dua ukuran layar.

@@ -427,3 +427,79 @@ Dijalankan sendiri oleh pemilik project lewat Supabase CLI, mengikuti `supabase/
 - Status 03C-2 dicatat di roadmap, `DATABASE_IMPLEMENTATION_PLAN.md`, `DATABASE_DESIGN.md`, `DATABASE_RLS_MATRIX.md`, `DATABASE_SEED_PLAN.md`, `KNOWN_ISSUES.md` (H-01, M-19, L-10), dan `supabase/README.md`.
 
 **Berikutnya:** 03C-4a (profil anak dan riwayat di aplikasi). Rencana menunggu persetujuan.
+
+## 2026-12-19 — Tahap 03C-4a: profil anak dan riwayat di aplikasi
+
+Rencana disetujui dengan koreksi 1–7. Database, migration, `.env`, papan SimbolKu, dan fungsi alarm tidak diubah. Tidak ada file yang dihapus. Tidak ada staging, commit, atau push. Tidak ada pengujian ke Singapore.
+
+### Yang dikerjakan
+**Profil anak (A)**
+- `ChildProfileService`: daftar dari `child_profiles` (`id, display_name`), buat lewat RPC `create_child_profile`. RPC tidak pernah diulang otomatis.
+- `ChildGate` + `ChildGateScreen` setelah login/daftar dan saat aplikasi dibuka ulang. Aturannya di `TECHNICAL_ARCHITECTURE.md` 4.1. Tamu, offline, dan gagal memuat selalu berakhir di Home.
+- `WelcomeProfileScreen` (sebelumnya tidak terpakai) menjadi layar buat profil: hanya nama panggilan (maks. 60 karakter), "Nanti saja" diingat per akun.
+- `PilihAnakScreen`: pilih, ganti, tambah anak; dibuka dari gerbang, Profil, Riwayat, dan pesan "Buat profil anak".
+- `ActiveChildStore`: anak aktif per akun di perangkat.
+
+**Riwayat (B)**
+- `RiwayatService` ditulis ulang untuk `communication_events` dan `quiz_attempts` anak aktif:
+  - UUID dari klien;
+  - `occurred_at` dikirim UTC dan ditampilkan lokal;
+  - tanpa `created_at`/`recorded_by`;
+  - upsert `ignoreDuplicates` dengan satu kali kirim ulang memakai `id` yang sama.
+- Batas data:
+  - `text_content` maksimal 5000 karakter (lebih panjang ditolak dengan pesan, tidak dipotong);
+  - skor kuis dibulatkan 0–100.
+- Memuat: `order occurred_at desc`, `limit 200` per tabel, banner "Menampilkan riwayat terbaru". Batas 50 dan penghapusan otomatis dibuang. `clearAllRiwayat` dihapus (tidak ada pemanggil).
+- EkspresiKu, CaptionKu, SimbolKu (hanya fungsi simpan dan status tombolnya), IsyaratKu (lewat `RiwayatService` dengan `sign_mode`), dan IngatKu (`QuizSaveButton`, satu `id` per hasil kuis):
+  - tombol simpan nonaktif selama menyimpan;
+  - pesan sukses hanya bila tersimpan.
+- JadwalKu: dua log "Menambah Jadwal" dan import-nya dihapus. Penjadwalan alarm tidak berubah.
+- Layar Riwayat:
+  - status terpisah untuk kosong, gagal memuat (dengan "Coba lagi"), tamu, tanpa anak aktif, dan backend tidak tersedia;
+  - chip JadwalKu dihapus.
+
+**Profil dan hapus akun (C)**
+- `updateProfile`: hanya PATCH `full_name`/`phone` ke `profiles`, tanpa email dan tanpa insert, dengan pesan jelas bila gagal.
+- `deleteAccount`: melempar `AccountDeletionUnavailableException` tanpa permintaan jaringan.
+- Keamanan Akun langsung menampilkan "Hapus akun belum tersedia", tanpa logout.
+
+### Temuan dan perbaikan selama pengerjaan
+- Skrip edit mengubah akhir baris CRLF menjadi LF di `jadwalku_screen.dart`, `splash_screen.dart`, dan `welcome_profile_screen.dart` (diff sempat 4.448 baris). Sudah dikembalikan ke CRLF. Diff JadwalKu kini hanya 16 baris yang dihapus.
+- "Nanti saja" di pemilih anak (lebih dari satu anak) awalnya tidak diingat. Sekarang ikut diingat, sesuai koreksi 5: pemilih tidak muncul lagi saat aplikasi dibuka ulang, tetapi tetap muncul setelah login (keputusan 2).
+
+### Hasil uji
+- `flutter analyze`: 51 info, semuanya `deprecated_member_use` di kode lama. Tidak ada error atau warning (baseline 57 info).
+- `flutter test`: **149/149 lulus** (baseline 47).
+  - Server palsu baru `test/support/fake_backend.dart`.
+  - File test baru: `child_profile_test`, `child_gate_test`, `riwayat_service_test`, `profile_service_test`, `widgets/child_profile_screens_test`, `widgets/riwayat_widgets_test`, `app/source_rules_test`.
+  - Test lama yang disesuaikan: `auth_flow_test` (hapus akun) dan `offline_safety_test`.
+- Uji mutasi:
+  - 13 aturan sengaja dirusak satu per satu: waktu UTC, tombol nonaktif, cek ulang setelah koneksi putus, limit 200, banner, anak tersimpan saat offline, anak hilang dihapus, "Nanti saja", batas 5000, pembulatan skor, tombol kuis, keyboard, dan email di `profiles`.
+  - Semua tertangkap test. File dipulihkan.
+- Test waktu dan riwayat juga dijalankan dengan `TZ=Asia/Jakarta`: 41/41 lulus.
+- Tata letak layar buat profil diuji pada 320×568 dan 360×640, huruf 2×, keyboard 260 px. Kolom nama dan tombol tetap di atas keyboard, tanpa overflow.
+- **Belum diuji di perangkat atau terhadap server asli** (`KNOWN_ISSUES.md` M-22).
+
+### Langkah uji manual di HP (project Singapore, akun uji)
+1. **Daftar/login akun baru.** Layar "Kenalan Dulu Yuk!" muncul dan hanya meminta nama panggilan. Ketuk "Nanti saja" → Home. Tutup dan buka aplikasi → langsung Home, layar buat profil tidak muncul lagi.
+2. **Simpan tanpa anak.** Di EkspresiKu, simpan kalimat → pesan oranye "Tidak tersimpan: belum ada profil anak aktif" dengan tombol "Buat profil anak". Ketuk tombol itu, buat anak "Ani" → kembali.
+3. **Simpan dengan anak.** Simpan lagi → "Tersimpan ke Riwayat Ani." Ulangi untuk CaptionKu, SimbolKu, IsyaratKu (coba SIBI dan BISINDO), dan IngatKu. Selama menyimpan, tombol tidak bisa diketuk dua kali. Tombol kuis berubah menjadi "Sudah Tersimpan".
+4. **Riwayat.** Semua item muncul dengan jam lokal yang benar (WIB), terbaru di atas. Detail IsyaratKu menampilkan mode isyarat. Detail IngatKu menampilkan "Skor X dari 100 (N soal)". Tidak ada chip JadwalKu.
+5. **Waktu di server** (dashboard, Table Editor): `occurred_at` sama dengan jam simpan dikurangi 7 jam (UTC). `score` berupa angka bulat dan `total_questions` > 0.
+6. **Offline.**
+   - Mode pesawat lalu simpan → pesan "periksa koneksi internet", bukan sukses.
+   - Buka Riwayat → "Gagal memuat riwayat" dengan "Coba lagi", bukan "Belum ada riwayat".
+   - Nyalakan jaringan, lalu ketuk Coba lagi.
+7. **Buat anak saat koneksi putus.** Di Profil → Profil Anak → Tambah anak, matikan jaringan tepat setelah menekan SIMPAN. Aplikasi memeriksa daftar anak, bukan mengulang otomatis. Setelah jaringan kembali, pastikan tidak ada anak dobel.
+8. **Dua anak.** Tambah anak "Budi". Logout lalu login → pemilih anak muncul. Pilih Budi; Riwayat kini kosong untuk Budi dan "Riwayat Budi" tampil. Ganti ke Ani dari Profil → riwayat Ani kembali.
+9. **Anak dihapus di server.** Hapus anak aktif lewat dashboard, lalu buka ulang aplikasi. Pesan "Profil anak aktif tidak ditemukan lagi" muncul dan pemilih anak terbuka.
+10. **Tamu.** Masuk sebagai tamu → langsung Home. Simpan di fitur mana pun → "mode tamu tidak menyimpan riwayat". Riwayat menampilkan "Mode tamu".
+11. **CaptionKu panjang.** Teks lebih dari 5000 karakter → pesan menyebut jumlah karakter, data tidak dipotong.
+12. **Profil.** Edit Profil (nama, HP) → tersimpan. Di dashboard, `profiles` hanya berubah `full_name`/`phone`.
+13. **Hapus akun.** Keamanan → Hapus Akun → dialog "Hapus akun belum tersedia". Tetap masuk dan data utuh.
+14. **Tampilan.** Di HP layar kecil dengan ukuran font terbesar, buka layar buat profil dan ketuk kolom nama. Kolom dan tombol SIMPAN tetap terlihat di atas keyboard.
+15. **JadwalKu.** Tambah jadwal tunggal dan massal → alarm tetap berbunyi seperti sebelumnya, dan tidak ada entri jadwal di Riwayat.
+
+### Berikutnya
+- Uji manual di HP (di atas) — NEEDS USER ACTION.
+- Sisa 03C-4 (papan SimbolKu/konten, jadwal ke `schedules`) dan 03C-5 (hapus akun) menunggu instruksi.

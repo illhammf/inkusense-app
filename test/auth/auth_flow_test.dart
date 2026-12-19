@@ -9,6 +9,7 @@ import 'package:inkusense/services/supabase_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_auth.dart';
+import '../support/fake_backend.dart';
 
 String _fieldText(WidgetTester tester, int index) => tester
     .widget<EditableText>(find.byType(EditableText).at(index))
@@ -32,10 +33,11 @@ Future<String> _dumpPreferences() async {
 }
 
 void main() {
-  late FakeAuthServer server;
+  late FakeBackend server;
 
   setUp(() async {
-    server = FakeAuthServer();
+    // Satu profil anak: setelah login langsung ke Home (dipilih otomatis).
+    server = FakeBackend()..addChild('c1', 'Ani');
     SharedPreferences.setMockInitialValues({});
     await startSupabase(server);
   });
@@ -189,42 +191,30 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
   });
 
-  for (final fails in [false, true]) {
-    final result = fails ? 'gagal' : 'berhasil';
-
-    authTest('hapus akun $result: sesi berakhir dan kembali ke login', (
-      tester,
-    ) async {
-      server.deleteAccountFails = fails;
-      await loginThroughApp(tester);
-      await tapAndSettle(tester, find.text('Profil').last);
-      await tapAndSettle(tester, find.text('Pengaturan Keamanan'));
-      await tapAndSettle(tester, find.text('Hapus Akun').first);
-      await tapAndSettle(tester, find.byType(TextButton).last);
-
-      expect(find.byType(LoginScreen), findsOneWidget);
-      expect(SupabaseService().currentUser, isNull);
-      expect(
-        find.textContaining('memerlukan konfigurasi server'),
-        fails ? findsOneWidget : findsNothing,
-      );
-    });
-  }
-
-  authTest('hapus akun saat offline: tetap pesan ramah, bukan detail SDK', (
+  authTest('hapus akun belum tersedia: tidak menghapus data, tidak logout', (
     tester,
   ) async {
-    server.deleteAccountFails = true;
-    server.logoutOffline = true;
     await loginThroughApp(tester);
     await tapAndSettle(tester, find.text('Profil').last);
     await tapAndSettle(tester, find.text('Pengaturan Keamanan'));
-    await tapAndSettle(tester, find.text('Hapus Akun').first);
-    await tapAndSettle(tester, find.byType(TextButton).last);
+    final before = server.requests.length;
 
-    expect(find.byType(LoginScreen), findsOneWidget);
-    expect(find.textContaining('memerlukan konfigurasi server'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Hapus Akun').first);
+
+    // Pesan jujur langsung, tanpa konfirmasi "hapus permanen".
+    expect(find.text('Hapus akun belum tersedia'), findsOneWidget);
+    expect(find.textContaining('tidak diubah'), findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
+    expect(server.requests.length, before);
+
+    await tapAndSettle(tester, find.text('Mengerti'));
+
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(SupabaseService().currentUser, isNotNull);
+    expect(server.paths.where((p) => p.endsWith('/logout')), isEmpty);
+    expect(server.requests.where((r) => r.method == 'DELETE'), isEmpty);
+    expect(server.paths.where((p) => p.contains('delete_user_account')),
+        isEmpty);
   });
 
   authTest('sesi dipulihkan setelah aplikasi dibuka ulang', (tester) async {

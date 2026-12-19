@@ -1,6 +1,6 @@
 # InkuSense — Arsitektur Teknis
 
-Terakhir diperbarui: 2026-12-10 (Tahap 02). Isi berasal dari pembacaan source code; yang sudah diuji disebut di `DEVELOPMENT_LOG.md`. Belum ada pengujian di perangkat.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-4a: profil anak dan riwayat). Isi berasal dari pembacaan source code; yang sudah diuji disebut di `DEVELOPMENT_LOG.md`. Belum ada pengujian di perangkat.
 
 ## 1. Struktur folder
 
@@ -20,7 +20,7 @@ plugins/hand_landmarker/      plugin MediaPipe yang di-vendor (menambah handedne
 assets/                       audio, images, ml (model TFLite SIBI & BISINDO)
 ```
 
-`test/` berisi test konfigurasi, inisialisasi, mode offline, dan autentikasi (`test/auth/`, `test/support/fake_auth.dart`). Tidak ada `supabase/`, migration, atau CI.
+`test/` berisi test konfigurasi, inisialisasi, mode offline, autentikasi (`test/auth/`), profil anak dan riwayat (`test/services/`, `test/widgets/`), serta aturan sumber kode (`test/app/source_rules_test.dart`). Server palsu: `test/support/fake_auth.dart` dan `fake_backend.dart` (SDK asli, hanya lapisan HTTP yang diganti). Skema database ada di `supabase/` (Tahap 03C-1). Belum ada CI.
 
 ## 2. Pola arsitektur
 
@@ -70,13 +70,16 @@ flowchart TD
     S[Splash: tombol mulai] --> Q{Backend tersedia?}
     Q -- tidak --> O[Onboarding]
     Q -- ya --> R{Ada session?}
-    R -- ya --> H[Home]
+    R -- ya --> GA["Gerbang anak<br/>(appStart)"]
     R -- tidak --> O
     O --> L[Login]
-    L -->|email / Google / tamu sukses| H
-    L --> G[Register] -->|session langsung| H
+    L -->|email / Google sukses| GL["Gerbang anak<br/>(afterLogin)"]
+    L -->|tamu| H[Home]
+    L --> G[Register] -->|session langsung| GL
     G -->|perlu verifikasi email| L
-    H -->|logout, hapus akun, sesi dicabut| E["event signedOut"]
+    GA --> H
+    GL --> H
+    H -->|logout, sesi dicabut| E["event signedOut"]
     E --> L
 ```
 
@@ -100,6 +103,28 @@ flowchart TD
 
 Belum ada: reset password, deep link verifikasi email.
 
+**Hapus akun.** Belum tersedia sampai Edge Function `delete-account` (03C-5). `ProfileService.deleteAccount()` melempar `AccountDeletionUnavailableException` tanpa permintaan jaringan; layar Keamanan menampilkan pesan "belum tersedia" dan pengguna tetap masuk.
+
+### 4.1 Gerbang profil anak (03C-4a)
+
+`ChildGateScreen` menjalankan `ChildGate.decide()` lalu selalu berakhir di Home. Layar ini tidak pernah mengunci pengguna.
+
+| Kondisi | Hasil |
+|---|---|
+| Backend mati, belum login, atau tamu | Home, tanpa memuat daftar anak |
+| `appStart` dan ada anak aktif tersimpan | Home langsung; daftar anak diperiksa di latar belakang |
+| Daftar gagal dimuat, ada anak tersimpan | Home dengan anak tersimpan |
+| Daftar gagal dimuat, tanpa anak tersimpan | Home dengan pesan |
+| Anak tersimpan tidak ada di daftar | Pilihan dihapus, lalu alur memilih di bawah |
+| 0 anak | Layar buat profil (`WelcomeProfileScreen`, hanya nama panggilan); bila pernah "Nanti saja" → Home |
+| 1 anak | Dipilih otomatis → Home |
+| Lebih dari 1 anak | `PilihAnakScreen`. Saat `appStart` dan pernah "Nanti saja" → Home |
+
+- **Anak aktif** disimpan di perangkat per akun (`ActiveChildStore`: `active_child_<userId>`, `child_setup_skipped_<userId>`). Tidak dihapus saat logout; aplikasi hanya membaca kunci milik akun yang sedang masuk.
+- **Pemeriksaan latar belakang** (`HomeScreen.activeChildCheck`): bila anak aktif ternyata sudah tidak ada, pesan tampil dan gerbang dibuka ulang dengan daftar terbaru, hanya bila Home sedang tampil.
+- **Membuat anak**: RPC `create_child_profile`, tidak pernah diulang otomatis (tidak idempoten). Setelah koneksi putus, daftar anak dimuat ulang dan dibandingkan dengan daftar sebelumnya. Bila daftar juga gagal dimuat, tombol berubah menjadi "PERIKSA ULANG" dan RPC tidak dikirim lagi.
+- **Profil** punya bagian "Profil Anak" untuk mengganti atau menambah anak.
+
 ## 5. Konfigurasi environment
 
 Variabel yang dibaca `AppConstants`: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`. Nilainya tidak boleh ditulis di dokumentasi.
@@ -111,30 +136,27 @@ Variabel yang dibaca `AppConstants`: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGL
 
 Apa pun yang dibundel sebagai asset ikut masuk APK. Karena itu hanya anon/publishable key yang boleh dipakai (dengan RLS aktif), **tidak pernah** `service_role`/secret key. Penolakan secret key saat inisialisasi tidak mencegah nilainya terbundel.
 
-## 6. Database yang ditemukan
+## 6. Tabel yang dipakai kode
 
-**Tidak ada SQL, migration, definisi tabel, foreign key, index, RLS policy, trigger, atau function di repository → NEEDS IMPLEMENTATION (atau diekspor dari project lama).** Tabel di bawah **disimpulkan dari query di kode**; tipe data, constraint, dan keberadaannya di server UNKNOWN.
+Skema resmi ada di `supabase/migrations/` (rancangan: `DATABASE_DESIGN.md`). Tabel di bawah adalah yang **dipakai kode aplikasi** setelah 03C-4a.
 
-| Tabel | Kolom yang dipakai kode | Operasi | Pemakai |
+| Tabel / RPC | Kolom yang dipakai kode | Operasi | Pemakai |
 |---|---|---|---|
-| `profiles` | id, email, full_name, phone | select, update, insert | ProfileService |
+| `profiles` | id, full_name, phone | select; update hanya `full_name`, `phone` (tanpa email, tanpa insert) | ProfileService |
 | `kontak_pendamping` | id, user_id, nama, nomor_telepon, hubungan, created_at | CRUD | ProfileService |
-| `riwayat_ekspresiku` | id, user_id, emosi_terdeteksi, skor_keyakinan, created_at | select, insert, delete | RiwayatService |
-| `riwayat_captionku` | id, user_id, teks_hasil, durasi_audio, created_at | sda | RiwayatService |
-| `riwayat_isyaratku` | id, user_id, kata_isyarat, status_berhasil, created_at | sda | RiwayatService, IsyaratKuProvider |
-| `riwayat_simbolku` | id, user_id, kalimat_disusun, suara_diputar, created_at | sda | RiwayatService |
-| `riwayat_ingatku` | id, user_id, score, total_questions, created_at | sda | RiwayatService |
-| `riwayat_jadwalku` | id, user_id, judul_kegiatan, deskripsi, is_completed, created_at | sda | RiwayatService |
-| `riwayat_aktivitas` | user_id, fitur, judul, deskripsi, detail, status | cadangan (`default`) | RiwayatService |
+| `child_profiles` | id, display_name (urut `created_at`) | select | ChildProfileService |
+| RPC `create_child_profile` | `p_display_name` → uuid | rpc, tanpa ulang otomatis | ChildProfileService |
+| `communication_events` | id (UUID klien), child_id, kind, text_content, sign_mode, occurred_at (UTC) | upsert `ignoreDuplicates` (ON CONFLICT DO NOTHING), select, delete | RiwayatService |
+| `quiz_attempts` | id (UUID klien), child_id, score (0–100), total_questions (> 0), occurred_at (UTC) | sda | RiwayatService |
 | `ingatku_data` | id, kategori, nama_objek, deskripsi, cara_penggunaan, gambar_url, pertanyaan, pilihan_a–d, jawaban_benar | select | IngatKu |
-| `simbolku_data` | id, title, category, icon_name, image_url, created_at | select | SimbolkuService |
+| `simbolku_data` | id, title, category, icon_name, image_url, created_at | select | SimbolkuService. **Tidak ada di skema baru** (diganti `communication_cards`); aplikasi jatuh ke cache. Disesuaikan pada tahap papan/konten |
 | `tutorial_isyaratku_data` | id (int), tipe_isyarat, judul, image_url | select | TutorialIsyaratService |
 | `isyaratku_kamus` | kata | select | DictionaryService |
 
-- **RPC:** `delete_user_account` (dipanggil; keberadaan UNKNOWN).
-- **Trigger:** komentar di `auth_service.dart` menyebut "SQL trigger" untuk profil; definisinya tidak ada.
-- **Storage bucket / Edge Function:** tidak ada pemanggilan di kode. Gambar konten berupa URL.
-- **Relasi yang diharapkan** (belum terbukti): `profiles.id` → `auth.users.id`; `*.user_id` → `auth.users.id`.
+- **Pemetaan riwayat:** SimbolKu → `symbol_sentence`, EkspresiKu → `tts_text`, CaptionKu → `speech_caption`, IsyaratKu → `sign` + `sign_mode` (SIBI/BISINDO), IngatKu → `quiz_attempts`. JadwalKu tidak lagi menulis riwayat.
+- **Aturan tulis:** `created_at` dan `recorded_by` tidak dikirim (diisi server). `text_content` maksimal 5000 karakter; teks lebih panjang ditolak dengan pesan, tidak dipotong. Satu kali kirim ulang dengan `id` yang sama bila koneksi putus.
+- **Memuat:** dua query paralel, masing-masing `order(occurred_at desc)` dan `limit(200)`. Bila batas tercapai, baris yang lebih tua dari baris tertua tabel terpotong disembunyikan dan layar menampilkan "Menampilkan riwayat terbaru". Data lama tidak dihapus.
+- **Tidak dipakai lagi:** tabel `riwayat_*` dan RPC `delete_user_account`.
 
 ## 7. Datasource lokal & remote
 
@@ -144,8 +166,9 @@ Apa pun yang dibundel sebagai asset ikut masuk APK. Karena itu hanya anon/publis
 | SimbolKu | `simbolku_data` | `simbolku_cache_data` | remote-first, cache bila gagal |
 | Tutorial isyarat | `tutorial_isyaratku_data` | `tutorial_isyaratku_cache_<tipe>` | remote-first, cache bila gagal |
 | Kamus isyarat | `isyaratku_kamus` | `isyaratku_kamus_cache` | cache-first |
-| Jadwal | — (hanya log riwayat) | `jadwalku_schedules` | lokal saja |
-| Riwayat, kontak, profil | Supabase | — | tidak ada |
+| Jadwal | — | `jadwalku_schedules` | lokal saja |
+| Riwayat, kontak, profil, profil anak | Supabase | — | tidak ada; gagal memuat ditampilkan sebagai gagal, bukan "belum ada data" |
+| Anak aktif, pilihan "Nanti saja" | — | `active_child_<userId>`, `child_setup_skipped_<userId>` | dipakai saat offline |
 | Email terakhir | — | `saved_email` (password tidak disimpan) | — |
 
 Tidak ada bundled content: pada instalasi pertama tanpa jaringan, SimbolKu dan IngatKu kosong. `LocalDbService` (sqflite, tabel `activities` dan `ingatku_scores`, flag `is_synced`) tidak direferensikan di mana pun.

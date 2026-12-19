@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../services/auth_error_message.dart';
 import '../services/profile_service.dart';
 
 class EditProfilScreen extends StatefulWidget {
@@ -83,7 +84,9 @@ class _EditProfilScreenState extends State<EditProfilScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal menyimpan: $e'),
+            content: Text(e is ProfileUpdateException
+                ? e.message
+                : 'Gagal menyimpan. ${authErrorMessage(e)}'),
             backgroundColor: const Color(0xFFE53935),
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

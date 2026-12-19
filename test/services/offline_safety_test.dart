@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inkusense/constants/app_constants.dart';
+import 'package:inkusense/models/riwayat_model.dart';
 import 'package:inkusense/services/backend_status.dart';
+import 'package:inkusense/services/child_gate.dart';
 import 'package:inkusense/services/profile_service.dart';
 import 'package:inkusense/services/riwayat_service.dart';
 import 'package:inkusense/services/simbolku_service.dart';
@@ -34,16 +36,42 @@ void main() {
     expect(SupabaseService().currentUser, isNull);
   });
 
-  test('RiwayatService tidak crash dan tidak menyimpan apa pun', () async {
+  test('RiwayatService tidak crash dan tidak mengaku tersimpan', () async {
     final service = RiwayatService();
 
-    expect(await service.getAllRiwayat(), isEmpty);
-    expect(await service.getRiwayatByFitur('SimbolKu'), isEmpty);
-    expect(
-      await service.addRiwayat(fitur: 'SimbolKu', judul: 'uji'),
-      isNull,
+    final load = await service.loadRiwayat();
+    expect(load.status, RiwayatLoadStatus.backendUnavailable);
+    expect(load.items, isEmpty);
+
+    final saved = await service.saveEvent(
+      kind: RiwayatKind.simbolKu,
+      text: 'uji',
     );
-    await service.clearAllRiwayat();
+    expect(saved.status, SaveStatus.backendUnavailable);
+    expect(saved.isSaved, isFalse);
+
+    final quiz = await service.saveQuizAttempt(
+      correctAnswers: 1,
+      totalQuestions: 2,
+    );
+    expect(quiz.isSaved, isFalse);
+
+    await expectLater(
+      service.deleteRiwayat(RiwayatModel(
+        id: 'x',
+        childId: 'c1',
+        source: RiwayatSource.communicationEvents,
+        fitur: 'SimbolKu',
+        judul: 'uji',
+        occurredAt: DateTime.utc(2026),
+      )),
+      throwsA(isA<RiwayatException>()),
+    );
+  });
+
+  test('gerbang profil anak tidak mengunci pengguna saat offline', () async {
+    expect(await ChildGate().decide(ChildGateMode.afterLogin), isA<GoHome>());
+    expect(await ChildGate().decide(ChildGateMode.appStart), isA<GoHome>());
   });
 
   test('ProfileService mengembalikan data kosong', () async {

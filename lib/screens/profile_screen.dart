@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/active_child_store.dart';
 import '../services/supabase_service.dart';
 import '../services/profile_service.dart';
 import '../services/auth_error_message.dart';
@@ -7,6 +8,7 @@ import 'akun_saya_screen.dart';
 import 'edit_profil_screen.dart';
 import 'kontak_pendamping_screen.dart';
 import 'keamanan_akun_screen.dart';
+import 'pilih_anak_screen.dart';
 import 'privacy_policy_screen.dart';
 import 'tentang_inkusense_screen.dart';
 import 'credits_screen.dart';
@@ -27,11 +29,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // Data dinamis
   String _bergabungSejak = '-';
   String _lastSignIn = '-';
+  String? _activeChildName;
 
   @override
   void initState() {
     super.initState();
     _loadActivityData();
+    _loadActiveChild();
+  }
+
+  /// Anak aktif dibaca dari perangkat (per akun), jadi tetap tampil offline.
+  Future<void> _loadActiveChild() async {
+    final user = SupabaseService().currentUser;
+    final child = (user == null || user.isAnonymous)
+        ? null
+        : await const ActiveChildStore().get(user.id);
+    if (mounted) setState(() => _activeChildName = child?.displayName);
+  }
+
+  Future<void> _openChildProfiles() async {
+    final user = SupabaseService().currentUser;
+    if (user == null || user.isAnonymous) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Profil anak hanya untuk akun terdaftar. '
+            'Mode tamu tidak menyimpan profil anak.'),
+        behavior: SnackBarBehavior.floating,
+      ));
+      return;
+    }
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => const PilihAnakScreen()));
+    await _loadActiveChild();
   }
 
   void _loadActivityData() {
@@ -147,6 +175,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (changed == true) _loadActivityData();
                   },
                 ),
+            ]),
+            const SizedBox(height: 28),
+
+            // ============================
+            // SECTION: PROFIL ANAK
+            // ============================
+            _sectionTitle('Profil Anak'),
+            const SizedBox(height: 12),
+            _card([
+              _menuItem(
+                key: const ValueKey('profile_child_menu'),
+                icon: Icons.child_care_outlined,
+                title: isAnonymous
+                    ? 'Profil Anak'
+                    : (_activeChildName == null
+                        ? 'Belum ada anak aktif'
+                        : 'Anak aktif: $_activeChildName'),
+                subtitle: isAnonymous
+                    ? 'Tidak tersedia dalam mode tamu'
+                    : 'Ganti atau tambah profil anak',
+                onTap: _openChildProfiles,
+              ),
             ]),
             const SizedBox(height: 28),
 
@@ -356,6 +406,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Divider(color: Colors.grey.withOpacity(0.15), height: 1));
 
   Widget _menuItem({
+    Key? key,
     required IconData icon,
     required String title,
     required String subtitle,
@@ -367,6 +418,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) {
     final sw = MediaQuery.of(context).size.width;
     return ListTile(
+      key: key,
       contentPadding:
           EdgeInsets.symmetric(horizontal: sw < 360 ? 16 : 24, vertical: 8),
       leading: Container(

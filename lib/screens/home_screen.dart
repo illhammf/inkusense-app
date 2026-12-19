@@ -12,11 +12,19 @@ import 'package:flutter/services.dart';
 import 'informasiku_screen.dart';
 import '../services/profile_service.dart';
 import '../services/backend_status.dart';
+import '../models/child_profile.dart';
+import '../services/child_gate.dart';
+import 'child_gate_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String nama;
 
-  const HomeScreen({super.key, required this.nama});
+  /// Pemeriksaan anak aktif di latar belakang (dari gerbang anak). Bila
+  /// selesai dengan daftar anak, anak aktif sudah tidak ada: alur pemilihan
+  /// dibuka lagi.
+  final Future<List<ChildProfile>?>? activeChildCheck;
+
+  const HomeScreen({super.key, required this.nama, this.activeChildCheck});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -24,6 +32,30 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.activeChildCheck?.then(_onActiveChildChecked);
+  }
+
+  void _onActiveChildChecked(List<ChildProfile>? children) {
+    if (children == null || !mounted) return;
+    // Hanya bila Home sedang tampil; bila pengguna sudah membuka fitur lain,
+    // pilihan yang sudah dihapus membuat simpan riwayat meminta profil anak.
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Profil anak aktif tidak ditemukan lagi. Silakan pilih ulang.'),
+      behavior: SnackBarBehavior.floating,
+    ));
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => ChildGateScreen(
+        nama: widget.nama,
+        mode: ChildGateMode.afterLogin,
+        preloaded: children,
+      ),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {

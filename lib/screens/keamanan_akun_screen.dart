@@ -61,33 +61,28 @@ class _KeamananAkunScreenState extends State<KeamananAkunScreen> {
   }
 
 
+  /// Hapus akun belum tersedia (menunggu penghapusan sisi server, 03C-5).
+  /// Tidak ada konfirmasi "hapus permanen" karena tidak ada yang dihapus, dan
+  /// pengguna tidak dikeluarkan dari akun.
   Future<void> _deleteAccount() async {
-    final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+    setState(() => _isProcessing = true);
+    String message = AccountDeletionUnavailableException.defaultMessage;
+    try {
+      await _profileService.deleteAccount();
+    } on AccountDeletionUnavailableException catch (e) {
+      message = e.message;
+    }
+    if (!mounted) return;
+    setState(() => _isProcessing = false);
+    await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      key: const ValueKey('delete_account_unavailable'),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Text('Hapus Akun', style: TextStyle(color: Color(0xFFE53935))),
-      content: const Text('Tindakan ini tidak dapat dibatalkan. Semua data akan dihapus permanen. Yakin ingin melanjutkan?'),
+      title: const Text('Hapus akun belum tersedia'),
+      content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-        TextButton(onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Hapus Akun', style: TextStyle(color: Color(0xFFE53935)))),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Mengerti')),
       ],
     ));
-    if (confirm == true) {
-      setState(() => _isProcessing = true);
-      // Diambil lebih dulu: bila sesi berakhir, listener di main.dart pindah ke
-      // layar login dan layar ini sudah tidak ada saat error perlu ditampilkan.
-      final messenger = ScaffoldMessenger.of(context);
-      try {
-        await _profileService.deleteAccount();
-      } catch (e) {
-        messenger.showSnackBar(SnackBar(
-          content: Text(e.toString().replaceFirst('Exception: ', '')),
-          backgroundColor: const Color(0xFFE53935),
-          behavior: SnackBarBehavior.floating,
-        ));
-      }
-      if (mounted) setState(() => _isProcessing = false);
-    }
   }
 
   void _showSuccess(String msg) {

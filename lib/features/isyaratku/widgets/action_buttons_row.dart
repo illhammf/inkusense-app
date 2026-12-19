@@ -4,7 +4,9 @@ class ActionButtonsRow extends StatelessWidget {
   final VoidCallback onBackspace;
   final VoidCallback onSpace;
   final VoidCallback onClearAll;
-  final VoidCallback onSaveHistory;
+  /// `null` menonaktifkan tombol simpan (misalnya selama penyimpanan).
+  final VoidCallback? onSaveHistory;
+  final bool isSaving;
 
   const ActionButtonsRow({
     super.key,
@@ -12,6 +14,7 @@ class ActionButtonsRow extends StatelessWidget {
     required this.onSpace,
     required this.onClearAll,
     required this.onSaveHistory,
+    this.isSaving = false,
   });
 
   @override
@@ -53,29 +56,47 @@ class ActionButtonsRow extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        GestureDetector(
-          onTap: onSaveHistory,
-          child: Container(
-            height: 50,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: const Color(0xFF3B82F6),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.save_outlined, color: Colors.white, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'Simpan ke Histori',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
+        Semantics(
+          button: true,
+          enabled: onSaveHistory != null,
+          child: GestureDetector(
+            key: const ValueKey('isyarat_save_button'),
+            onTap: onSaveHistory,
+            child: Container(
+              height: 50,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: onSaveHistory == null
+                    ? const Color(0xFF93B4F0)
+                    : const Color(0xFF3B82F6),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (isSaving)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  else
+                    const Icon(Icons.save_outlined,
+                        color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    isSaving ? 'Menyimpan…' : 'Simpan ke Histori',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

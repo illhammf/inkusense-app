@@ -1,46 +1,36 @@
-/// Model untuk riwayat aktivitas dari seluruh fitur InkuSense
+/// Tabel asal satu baris riwayat. Dipakai untuk menghapus di tabel yang benar.
+enum RiwayatSource {
+  communicationEvents('communication_events'),
+  quizAttempts('quiz_attempts');
+
+  final String table;
+  const RiwayatSource(this.table);
+}
+
+/// Satu baris riwayat anak untuk layar Riwayat, dari `communication_events`
+/// (SimbolKu, EkspresiKu, CaptionKu, IsyaratKu) atau `quiz_attempts` (IngatKu).
 class RiwayatModel {
-  final String? id;
-  final String userId;
-  final String fitur; // EkspresiKu, CaptionKu, IsyaratKu, IngatKu, SimbolKu, JadwalKu
+  final String id;
+  final String childId;
+  final RiwayatSource source;
+  final String fitur; // EkspresiKu, CaptionKu, IsyaratKu, IngatKu, SimbolKu
   final String judul;
   final String? deskripsi;
-  final Map<String, dynamic>? detail; // Data spesifik per fitur
-  final String? status; // selesai, belum, aktif, dll
-  final DateTime createdAt;
+  final Map<String, dynamic>? detail;
+  final String? status;
 
-  RiwayatModel({
-    this.id,
-    required this.userId,
+  /// Waktu kejadian dalam zona waktu perangkat.
+  final DateTime occurredAt;
+
+  const RiwayatModel({
+    required this.id,
+    required this.childId,
+    required this.source,
     required this.fitur,
     required this.judul,
     this.deskripsi,
     this.detail,
     this.status,
-    required this.createdAt,
+    required this.occurredAt,
   });
-
-  factory RiwayatModel.fromJson(Map<String, dynamic> json) {
-    return RiwayatModel(
-      id: json['id'] as String?,
-      userId: json['user_id'] as String,
-      fitur: json['fitur'] as String,
-      judul: json['judul'] as String,
-      deskripsi: json['deskripsi'] as String?,
-      detail: json['detail'] as Map<String, dynamic>?,
-      status: json['status'] as String?,
-      createdAt: DateTime.parse(json['created_at'] as String),
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'user_id': userId,
-      'fitur': fitur,
-      'judul': judul,
-      'deskripsi': deskripsi,
-      'detail': detail,
-      'status': status,
-    };
-  }
 }

@@ -5,6 +5,7 @@ import '../models/simbol_model.dart';
 import '../widgets/simbol_card.dart';
 import '../widgets/category_chip.dart';
 import '../services/riwayat_service.dart';
+import '../widgets/riwayat_save_feedback.dart';
 import '../services/simbolku_service.dart';
 
 class SimbolkuPage extends StatefulWidget {
@@ -25,6 +26,7 @@ class _SimbolkuPageState extends State<SimbolkuPage> {
   final _service = SimbolkuService();
   List<SimbolModel> _allSimbols = [];
   bool _isLoading = true;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -147,18 +149,16 @@ class _SimbolkuPageState extends State<SimbolkuPage> {
       );
       return;
     }
+    if (_isSaving) return;
     final sentence = _selectedSimbols.map((s) => s.title).join(' ');
-    await RiwayatService().addRiwayat(
-      fitur: 'SimbolKu',
-      judul: 'Menyusun kalimat simbol',
-      deskripsi: sentence,
-      status: 'Selesai',
+    setState(() => _isSaving = true);
+    final result = await RiwayatService().saveEvent(
+      kind: RiwayatKind.simbolKu,
+      text: sentence,
     );
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kalimat simbol berhasil disimpan ke Riwayat!')),
-      );
-    }
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    showRiwayatSaveResult(context, result);
   }
 
   // --- UI BUILDERS ---
@@ -419,7 +419,7 @@ class _SimbolkuPageState extends State<SimbolkuPage> {
             children: [
               Expanded(
                 child: ElevatedButton(
-                  onPressed: _simpanKeHistori,
+                  onPressed: _isSaving ? null : _simpanKeHistori,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF333333),
                     foregroundColor: Colors.white,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import '../services/riwayat_service.dart';
+import '../widgets/riwayat_save_feedback.dart';
 
 class EkspresikuScreen extends StatefulWidget {
   const EkspresikuScreen({super.key});
@@ -17,6 +18,7 @@ class _EkspresikuScreenState extends State<EkspresikuScreen>
   bool _isGenerated = false;
   bool _isPlaying = false;
   String _currentText = '';
+  bool _isSaving = false;
 
   // Animasi untuk waveform palsu saat playing
   late AnimationController _animController;
@@ -199,20 +201,15 @@ class _EkspresikuScreenState extends State<EkspresikuScreen>
   }
 
   Future<void> _onSimpan() async {
-    if (_currentText.isNotEmpty) {
-      await RiwayatService().addRiwayat(
-        fitur: 'EkspresiKu',
-        judul: 'Menghasilkan ucapan',
-        deskripsi: _currentText,
-        status: 'Selesai',
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Kalimat berhasil disimpan ke Riwayat!')),
-        );
-      }
-    }
+    if (_isSaving || _currentText.isEmpty) return;
+    setState(() => _isSaving = true);
+    final result = await RiwayatService().saveEvent(
+      kind: RiwayatKind.ekspresiKu,
+      text: _currentText,
+    );
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    showRiwayatSaveResult(context, result);
   }
 
   @override
@@ -477,15 +474,15 @@ class _EkspresikuScreenState extends State<EkspresikuScreen>
           width: double.infinity,
           height: 56,
           child: ElevatedButton(
-            onPressed: _onSimpan,
+            onPressed: _isSaving ? null : _onSimpan,
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF333333),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16)),
             ),
-            child: const Text('Simpan ke Histori',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            child: Text(_isSaving ? 'Menyimpan…' : 'Simpan ke Histori',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ),
         ),
       ],

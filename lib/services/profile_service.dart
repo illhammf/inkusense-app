@@ -1,7 +1,30 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'auth_service.dart';
 import 'supabase_service.dart';
 import '../models/kontak_pendamping_model.dart';
+
+/// Gagal memperbarui baris `profiles` di server. [message] siap ditampilkan.
+class ProfileUpdateException implements Exception {
+  final String message;
+  const ProfileUpdateException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// Hapus akun belum tersedia sampai penghapusan sisi server (03C-5) siap.
+class AccountDeletionUnavailableException implements Exception {
+  static const String defaultMessage =
+      'Hapus akun belum tersedia. Penghapusan akun beserta seluruh data anak '
+      'sedang disiapkan di server agar tuntas dan aman. Akun dan data Anda '
+      'tidak diubah, dan Anda tetap masuk. Bila akun perlu dihapus sekarang, '
+      'hubungi admin InkuSense.';
+
+  final String message;
+  const AccountDeletionUnavailableException([this.message = defaultMessage]);
+
+  @override
+  String toString() => message;
+}
 
 /// Service untuk mengelola data profil pengguna dan kontak pendamping
 /// Terhubung langsung ke Supabase backend
@@ -58,7 +81,12 @@ class ProfileService {
     };
   }
 
-  /// Update profil pengguna di auth metadata
+  /// Update profil pengguna di auth metadata, lalu kolom `full_name` dan
+  /// `phone` di tabel `profiles`.
+  ///
+  /// Hanya UPDATE: baris `profiles` dibuat trigger server saat daftar, dan
+  /// email tidak disimpan di `profiles` (sumbernya auth.users). Gagal di
+  /// tabel dilaporkan sebagai [ProfileUpdateException].
   Future<void> updateProfile({
     String? fullName,
     String? phone,
@@ -69,38 +97,44 @@ class ProfileService {
     if (phone != null) data['phone'] = phone;
     if (avatarUrl != null) data['avatar_url'] = avatarUrl;
 
-    if (data.isNotEmpty) {
-      await _client.auth.updateUser(UserAttributes(data: data));
-      await _client.auth.refreshSession(); // <-- Tambahan agar perubahan profil & no hp tersinkron
-      
-      // Update juga tabel profiles di database
-      try {
-        final user = currentUser;
-        if (user != null) {
-          // Buat duplikat data untuk dikirim ke database
-          final dbData = Map<String, dynamic>.from(data);
-          
-          // Hapus avatar_url karena tabel profiles di database user tidak memiliki kolom ini
-          dbData.remove('avatar_url');
-          
-          // Tambahkan kolom wajib untuk database
-          dbData['id'] = user.id;
-          dbData['email'] = user.email;
-          
-          // Data untuk update (tanpa id dan email jika tidak perlu, tapi dbData aman)
-          final updatePayload = Map<String, dynamic>.from(dbData);
-          updatePayload.remove('id');
-          updatePayload.remove('email');
-          
-          final updateRes = await _client.from('profiles').update(updatePayload).eq('id', user.id).select();
-          if (updateRes.isEmpty) {
-            await _client.from('profiles').insert(dbData);
-          }
-        }
-      } catch (e) {
-        // Melemparkan error ke UI jika gagal update DB (misalnya karena RLS Supabase)
-        throw Exception('Gagal update database (cek kebijakan RLS di Supabase): $e');
-      }
+    if (data.isEmpty) return;
+
+    await _client.auth.updateUser(UserAttributes(data: data));
+    await _client.auth.refreshSession(); // agar perubahan profil & no hp tersinkron
+
+    final user = currentUser;
+    // Tamu tidak punya baris profiles.
+    if (user == null || user.isAnonymous) return;
+
+    final profileData = <String, dynamic>{
+      if (fullName != null) 'full_name': fullName,
+      if (phone != null) 'phone': phone,
+    };
+    if (profileData.isEmpty) return;
+
+    final List<dynamic> updated;
+    try {
+      updated = await _client
+          .from('profiles')
+          .update(profileData)
+          .eq('id', user.id)
+          .select('id');
+    } on PostgrestException {
+      throw const ProfileUpdateException(
+        'Data profil di server ditolak. Periksa panjang nama (maks. 120) '
+        'dan nomor HP (maks. 30), lalu coba lagi.',
+      );
+    } catch (_) {
+      throw const ProfileUpdateException(
+        'Data profil di server belum diperbarui. Periksa koneksi internet, '
+        'lalu coba lagi.',
+      );
+    }
+    if (updated.isEmpty) {
+      throw const ProfileUpdateException(
+        'Data profil akun ini tidak ditemukan di server, jadi belum '
+        'diperbarui. Silakan hubungi admin InkuSense.',
+      );
     }
   }
 
@@ -205,31 +239,13 @@ class ProfileService {
     await _client.auth.signOut(scope: SignOutScope.global);
   }
 
-  /// Hapus akun pengguna
-  /// Catatan: Memerlukan edge function atau RPC di Supabase 
-  /// karena client-side tidak bisa delete user langsung
+  /// Hapus akun pengguna.
+  ///
+  /// Belum tersedia: penghapusan harus terjadi seluruhnya di server (tahap
+  /// 03C-5). Sampai saat itu tidak ada data yang dihapus, tidak ada
+  /// permintaan jaringan, dan pengguna tetap masuk.
   Future<void> deleteAccount() async {
-    final user = currentUser;
-    if (user == null) return;
-    
-    try {
-      // Hapus data terkait di tabel kontak_pendamping
-      await _client.from('kontak_pendamping').delete().eq('user_id', user.id);
-      
-      // Panggil RPC untuk hapus akun (perlu setup di Supabase)
-      await _client.rpc('delete_user_account');
-    } catch (e) {
-      // Jika RPC belum ada, signout saja
-      try {
-        await _client.auth.signOut(scope: SignOutScope.global);
-      } on AuthException {
-        // Sesi lokal sudah dihapus SDK; pesan di bawah yang perlu sampai ke UI.
-      }
-      throw Exception('Hapus akun memerlukan konfigurasi server. Silakan hubungi admin.');
-    }
-
-    // Akun sudah terhapus di server, jadi sesi di perangkat ini harus diakhiri.
-    await AuthService().signOut();
+    throw const AccountDeletionUnavailableException();
   }
 
   // ==========================================

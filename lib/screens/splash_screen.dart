@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'onboarding_screen.dart';
-import 'home_screen.dart';
+import 'child_gate_screen.dart';
 import '../services/backend_status.dart';
+import '../services/child_gate.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -99,7 +100,10 @@ class _SplashScreenState extends State<SplashScreen>
                       Navigator.pushReplacement(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => HomeScreen(nama: nama),
+                          builder: (_) => ChildGateScreen(
+                            nama: nama,
+                            mode: ChildGateMode.appStart,
+                          ),
                         ),
                       );
                     } else {

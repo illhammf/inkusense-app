@@ -4,6 +4,7 @@ import '../../services/auth_error_message.dart';
 import '../../services/auth_local_storage.dart';
 import '../../services/auth_service.dart';
 import '../../utils/auth_validators.dart';
+import '../child_gate_screen.dart';
 import '../home_screen.dart';
 import 'register_screen.dart';
 
@@ -71,7 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       final nama = response.user?.userMetadata?['full_name']?.toString() ?? 'Pengguna';
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomeScreen(nama: nama)));
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ChildGateScreen(nama: nama)));
     } catch (e) {
       if (mounted) {
         _showErrorDialog(authErrorMessage(e));
@@ -89,7 +90,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final response = await _authService.signInWithGoogle();
       if (response != null && mounted) {
         final nama = response.user?.userMetadata?['full_name']?.toString() ?? 'Pengguna';
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomeScreen(nama: nama)));
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ChildGateScreen(nama: nama)));
       }
     } catch (e) {
       if (mounted) {

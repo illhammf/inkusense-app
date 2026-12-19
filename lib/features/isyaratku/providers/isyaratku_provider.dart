@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../../services/supabase_service.dart';
+import '../../../services/riwayat_service.dart';
 import '../services/dictionary_service.dart';
 import '../services/gesture_recognition_service.dart';
 import '../services/landmark_service.dart';
@@ -17,6 +17,7 @@ class IsyaratKuProvider extends ChangeNotifier {
   double _confidence = 0.0;
   List<String> _suggestions = [];
   String _sentence = '';
+  bool _isSaving = false;
   
   Timer? _clearTimer;
   
@@ -53,6 +54,7 @@ class IsyaratKuProvider extends ChangeNotifier {
   double get confidence => _confidence;
   List<String> get suggestions => _suggestions;
   String get sentence => _sentence;
+  bool get isSaving => _isSaving;
   bool get isModelLoaded => _gestureService.isLoaded;
 
   /// Apakah mode saat ini memiliki model ML yang tersedia.
@@ -318,29 +320,26 @@ class IsyaratKuProvider extends ChangeNotifier {
     await _ttsService.stop();
   }
 
-  // Simpan ke Supabase History
-  Future<bool> saveToHistory() async {
-    final textToSave = _sentence.trim();
-    if (textToSave.isEmpty) return false;
+  /// Nilai kolom `sign_mode` untuk mode yang dipilih.
+  static String signModeFor({required bool isSibi}) =>
+      isSibi ? 'SIBI' : 'BISINDO';
 
+  /// Menyimpan kalimat ke Riwayat anak aktif lewat [RiwayatService].
+  /// Pemanggil menampilkan pesan dari [SaveResult]; tidak ada pesan sukses
+  /// kecuali data benar-benar tersimpan.
+  Future<SaveResult> saveToHistory() async {
+    if (_isSaving) return const SaveResult(SaveStatus.failed);
+    _isSaving = true;
+    notifyListeners();
     try {
-      final supabase = SupabaseService().client;
-      final user = supabase.auth.currentUser;
-
-      if (user != null) {
-        await supabase.from('riwayat_isyaratku').insert({
-          'user_id': user.id,
-          'kata_isyarat': textToSave,
-          'status_berhasil': true,
-        });
-        return true;
-      } else {
-        debugPrint('Gagal menyimpan: User belum login');
-        return false;
-      }
-    } catch (e) {
-      debugPrint('Error saving history: $e');
-      return false;
+      return await RiwayatService().saveEvent(
+        kind: RiwayatKind.isyaratKu,
+        text: _sentence,
+        signMode: signModeFor(isSibi: _isSibi),
+      );
+    } finally {
+      _isSaving = false;
+      notifyListeners();
     }
   }
 

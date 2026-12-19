@@ -7,7 +7,6 @@ import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:permission_handler/permission_handler.dart';
-import '../services/riwayat_service.dart';
 import '../services/jadwal_service.dart';
 import '../services/notification_service.dart';
 import 'package:record/record.dart';
@@ -410,14 +409,6 @@ class _JadwalkuScreenState extends State<JadwalkuScreen> {
         ? 'custom_voice'
         : (ringtone?['type'] ?? 'system_ringtone');
     final customPath = _recordedVoicePath ?? ringtone?['path'];
-
-    RiwayatService().addRiwayat(
-      fitur: 'JadwalKu',
-      judul: 'Menambah Jadwal',
-      deskripsi:
-          '${_titleController.text.trim()} pada ${_formTime.format(context)}',
-      status: 'Selesai',
-    );
 
     final scheduleId = DateTime.now().millisecondsSinceEpoch.toString();
     final newSchedule = {
@@ -1197,13 +1188,6 @@ class _JadwalkuScreenState extends State<JadwalkuScreen> {
           ? 'custom_voice'
           : (ringtone?['type'] ?? 'system_ringtone');
       final customPath = _recordedVoicePath ?? ringtone?['path'];
-
-      RiwayatService().addRiwayat(
-        fitur: 'JadwalKu',
-        judul: 'Menambah Jadwal',
-        deskripsi: '$titleText pada ${time.format(context)}',
-        status: 'Selesai',
-      );
 
       // Pakai delay 1 ms di millis untuk memastikan ID unik (meski berjalan sangat cepat di loop)
       final scheduleId = '${DateTime.now().millisecondsSinceEpoch}_$savedCount';

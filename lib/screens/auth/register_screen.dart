@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../services/auth_error_message.dart';
 import '../../services/auth_service.dart';
 import '../../utils/auth_validators.dart';
-import '../home_screen.dart';
+import '../child_gate_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -60,7 +60,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           final nama = response.user?.userMetadata?['full_name']?.toString() ?? _nameController.text.trim();
           Navigator.pushAndRemoveUntil(
             context, 
-            MaterialPageRoute(builder: (_) => HomeScreen(nama: nama)), 
+            MaterialPageRoute(builder: (_) => ChildGateScreen(nama: nama)),
             (route) => false,
           );
         } else {
@@ -102,7 +102,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final response = await _authService.signInWithGoogle();
       if (response != null && mounted) {
         final nama = response.user?.userMetadata?['full_name']?.toString() ?? 'Pengguna';
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomeScreen(nama: nama)));
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => ChildGateScreen(nama: nama)));
       }
     } catch (e) {
       if (mounted) {

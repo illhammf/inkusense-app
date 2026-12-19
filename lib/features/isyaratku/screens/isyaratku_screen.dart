@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../services/tutorial_isyarat_service.dart';
+import '../../../widgets/riwayat_save_feedback.dart';
 
 import '../providers/isyaratku_provider.dart';
 import '../widgets/action_buttons_row.dart';
@@ -234,39 +235,26 @@ class _IsyaratkuScreenContent extends StatelessWidget {
                 onClearAll: () {
                   provider.clearAll();
                 },
-                onSaveHistory: () async {
-                  if (provider.sentence.trim().isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Kalimat masih kosong!'),
-                        behavior: SnackBarBehavior.floating,
-                        backgroundColor: Colors.orange,
-                      ),
-                    );
-                    return;
-                  }
+                isSaving: provider.isSaving,
+                onSaveHistory: provider.isSaving
+                    ? null
+                    : () async {
+                        if (provider.sentence.trim().isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Kalimat masih kosong!'),
+                              behavior: SnackBarBehavior.floating,
+                              backgroundColor: Colors.orange,
+                            ),
+                          );
+                          return;
+                        }
 
-                  final success = await provider.saveToHistory();
-                  if (context.mounted) {
-                    if (success) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Kalimat berhasil disimpan ke Riwayat!'),
-                          behavior: SnackBarBehavior.floating,
-                          backgroundColor: Colors.green,
-                        ),
-                      );
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Gagal menyimpan (pastikan Anda sudah login atau cek koneksi).'),
-                          behavior: SnackBarBehavior.floating,
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                    }
-                  }
-                },
+                        final result = await provider.saveToHistory();
+                        if (context.mounted) {
+                          showRiwayatSaveResult(context, result);
+                        }
+                      },
               ),
               const SizedBox(height: 24),
 
