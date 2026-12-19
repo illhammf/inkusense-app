@@ -1,12 +1,13 @@
 # InkuSense — ERD (usulan)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03B lanjutan). Belum diterapkan. Detail kolom dan alasan: [DATABASE_DESIGN.md](DATABASE_DESIGN.md) bagian 6, 13, 14.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1). Sesuai migration di `supabase/migrations/`, yang **belum diterapkan**. Detail kolom dan alasan: [DATABASE_DESIGN.md](DATABASE_DESIGN.md) bagian 6, 13, 14.
 
 Perubahan sejak 03A:
 - `birth_year` dihapus (V-23).
 - Satu `owner` per anak (V-01).
 - Kartu dapat masuk beberapa kategori lewat `card_category_links`.
-- Ditambah `category_starters` dan `color_role`.
+- Ditambah `color_role`.
+- 03C-1: `category_starters` diganti `starter_sequences`; ditambah `card_categories.default_starter` dan `communication_cards.starter_override` (pembuka per kartu).
 - `schedules` dan `schedule_completions` pindah ke v1.
 
 ## 1. v1 — akun, anak, dan riwayat
@@ -92,8 +93,7 @@ erDiagram
 erDiagram
     card_categories ||--o{ card_category_links : "berisi"
     communication_cards ||--o{ card_category_links : "masuk ke"
-    card_categories ||--o{ category_starters : "dibuka dengan"
-    communication_cards ||--o{ category_starters : "dipakai sebagai pembuka"
+    communication_cards ||--o{ starter_sequences : "menyusun pembuka"
     child_profiles |o--o{ communication_cards : "memiliki kartu pribadi"
     communication_cards |o--o{ schedules : "menggambarkan"
 
@@ -101,7 +101,9 @@ erDiagram
         uuid id PK
         text slug UK
         text name
+        text default_starter "mau, merasa, none"
         int sort_order
+        boolean is_active
     }
     communication_cards {
         uuid id PK
@@ -109,6 +111,7 @@ erDiagram
         text card_type "word, phrase, starter"
         text label
         text spoken_text
+        text starter_override "null = ikut kategori"
         text color_role
         text image_path
         text icon_name
@@ -120,8 +123,8 @@ erDiagram
         uuid category_id PK "FK"
         int sort_order
     }
-    category_starters {
-        uuid category_id PK "FK"
+    starter_sequences {
+        text starter_key PK "mau, merasa"
         smallint position PK
         uuid card_id FK
     }
@@ -192,8 +195,8 @@ erDiagram
 | child_profiles → communication_events, quiz_attempts, schedules | 1 : N | Data milik anak, bukan milik akun, sehingga semua pendamping melihat data yang sama | cascade |
 | schedules → schedule_completions | 1 : N | Satu status per jadwal per tanggal | cascade |
 | auth.users → events/attempts/cards/schedules (pencatat) | 0..1 : N | Atribusi, bukan kepemilikan | set null |
-| communication_cards ↔ card_categories | N : M lewat `card_category_links` | Kartu yang sama tampil di beberapa tab (makan, mandi, sikat gigi, istirahat, sakit), dengan urutan sendiri per tab | link cascade dari kartu; kategori restrict |
-| card_categories → category_starters → communication_cards | 1 : N : 1 | Pembuka kalimat per tab ("saya mau", "saya merasa") | cascade dari kategori; kartu restrict |
+| communication_cards ↔ card_categories | N : M lewat `card_category_links` | Kartu yang sama tampil di beberapa tab (makan, mandi, sikat gigi, istirahat, sakit, selesai), dengan urutan sendiri per tab | link cascade dari kartu; kategori restrict |
+| starter_sequences → communication_cards | N : 1 | Susunan kartu pembuka `mau` ("saya mau") dan `merasa` ("saya merasa"). Kategori dan kartu hanya menyimpan kunci pembuka (`default_starter`, `starter_override`) | kartu restrict |
 | communication_cards → schedules | 0..1 : N | Gambar aktivitas dan sumber saran | set null |
 | child_profiles → communication_cards | 0..1 : N | Null = kartu global; terisi = kartu pribadi | cascade |
 | auth.users → kontak_pendamping | 1 : N | Mengikuti perilaku aplikasi sekarang | cascade |

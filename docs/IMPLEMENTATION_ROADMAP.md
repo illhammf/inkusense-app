@@ -1,13 +1,13 @@
 # InkuSense — Roadmap Implementasi
 
-Terakhir diperbarui: 2026-12-10. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMPLETED.
+Terakhir diperbarui: 2026-12-19. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMPLETED.
 
 | Tahap | Nama | Prioritas | Bergantung pada | Status |
 |---|---|---|---|---|
 | 00 | Audit & dokumentasi | P0 | — | COMPLETED |
 | 01 | Konfigurasi backend termuat | P0 | project Supabase (dari pemilik proyek) untuk verifikasi login | BLOCKED (kode selesai) |
 | 02 | Keamanan & sesi autentikasi | P0 | 01; dashboard Supabase untuk verifikasi | BLOCKED (kode selesai) |
-| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | IN PROGRESS (03A desain dan 03B inspeksi selesai; menunggu keputusan 14.6 dan izin mulai 03C) |
+| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | IN PROGRESS (03C-1 selesai di project uji Mumbai: uji 165/165 lulus; 03C-2 ke project Singapore menunggu persetujuan) |
 | 04 | Baseline test | P1 | — | NOT STARTED |
 | 05 | Stabilisasi bug jadwal & riwayat | P1 | 04; 03 untuk riwayat | NOT STARTED |
 | 06 | Papan komunikasi visual 3×3 | P1 | 04 | NOT STARTED |
@@ -49,12 +49,16 @@ Catatan 2026-12-10: nomor 02 dan 03 ditukar mengikuti urutan pemilik proyek (aut
 - [x] 03B: query inspeksi read-only dan panduan (`docs/sql/`); validasi desain V-01–V-26.
 - [x] Inspeksi read-only Q01–Q25 (2026-12-19): database kosong.
 - [x] Koreksi validasi disetujui; jadwal masuk v1; desain kartu dari mockup.
-- [ ] Keputusan desain kartu (`DATABASE_DESIGN.md` 14.6).
-- [ ] Izin eksplisit memulai migration (03C).
-- [ ] Kondisi database diperiksa (schema `public` kosong menurut pemilik; function, trigger, policy belum diperiksa).
-- [ ] Migration di `supabase/migrations/` dengan foreign key dan index.
-- [ ] RLS aktif di semua tabel; uji dua akun membuktikan tidak bisa membaca/mengubah data satu sama lain.
-- [ ] Hapus akun transaksional di server.
+- [x] Keputusan desain kartu (`DATABASE_DESIGN.md` 14.6) dan pembuka per kartu (2026-12-19).
+- [x] Izin memulai 03C-1 di database uji (2026-12-19).
+- [x] Kondisi database aplikasi diperiksa (Q01–Q25, 2026-12-19).
+- [x] Migration v1, seed, dan uji RLS ditulis di `supabase/` (2026-12-19).
+- [x] Migration dan seed diterapkan dan diuji di database uji `kmjxxwxkfptksjvnqtjm` (2026-12-19): uji kering dalam satu transaksi yang dibatalkan, lalu penerapan lewat MCP `apply_migration`.
+- [x] Di project uji: RLS aktif di 16 tabel; skenario 1–11, 13–20 membuktikan akun tidak bisa membaca/mengubah data satu sama lain (165/165 lulus).
+- [ ] Migration dan seed diterapkan ke project Singapore `xiuxpanpxzmzljlggmeh` (03C-2), hanya lewat Supabase CLI dan setelah disetujui.
+- [ ] Storage `child-media` diuji (skenario 12, v2): BELUM DIUJI.
+- [ ] Hapus akun transaksional di server: bagian database (trigger `purge_owned_children`) lulus di project uji; Edge Function `delete-account` (03C-5) BELUM DIUJI.
+- [ ] Security Advisor dan daftar schema yang diekspos dicek di dashboard project uji — NEEDS USER ACTION (`KNOWN_ISSUES.md` H-01).
 
 ### 04 — Baseline test (H-08)
 - [ ] `flutter test` berjalan.

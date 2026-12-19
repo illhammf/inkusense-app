@@ -1,6 +1,6 @@
 # InkuSense — Desain Database (Tahap 03A)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03B lanjutan). **Status: USULAN, belum diterapkan.** Keputusan di bagian 12; validasi di bagian 13 (semua KOREKSI disetujui); desain kartu dari mockup di bagian 14. Bagian 12–14 **mengalahkan** isi bagian sebelumnya bila bertentangan. Belum ada SQL yang dijalankan, belum ada migration.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). **Status: migration v1 di `supabase/migrations/` sudah diterapkan dan diuji di project uji Mumbai `kmjxxwxkfptksjvnqtjm`. Project Singapore (`xiuxpanpxzmzljlggmeh`) masih kosong**; penerapannya menunggu persetujuan (03C-2). Hasil uji ada di `DATABASE_RLS_MATRIX.md` bagian 6. Keputusan di bagian 12; validasi di bagian 13; desain kartu di bagian 14 (keputusan 14.6 sudah dijawab). Bagian 12–14 **mengalahkan** isi bagian sebelumnya bila bertentangan. Bila dokumen ini berbeda dengan migration, yang berlaku adalah migration.
 
 Dokumen terkait: [DATABASE_ERD.md](DATABASE_ERD.md), [DATABASE_RLS_MATRIX.md](DATABASE_RLS_MATRIX.md), [DATABASE_IMPLEMENTATION_PLAN.md](DATABASE_IMPLEMENTATION_PLAN.md).
 
@@ -29,6 +29,7 @@ Diperiksa 2026-12-19 lewat koneksi read-only; rincian di `docs/sql/01_inspection
 | Item | Status |
 |---|---|
 | Project | `xiuxpanpxzmzljlggmeh`, Singapore, Nano, paket Free, tanpa backup |
+| Project uji | `kmjxxwxkfptksjvnqtjm` (Mumbai, bernama `inkusense`): hanya untuk menguji migration 03C-1 lewat MCP `supabase-inkusense-test`; tidak dipakai aplikasi. 2026-12-19: 9 migration dan seed diterapkan; uji skenario 165/165 lulus (Storage dan Edge Function belum diuji) |
 | Schema `public` | **Kosong**: 0 tabel, 0 view, 0 policy. Satu function bawaan Supabase (`rls_auto_enable`) |
 | Schema lain | Hanya schema bawaan Supabase; tidak ada tabel lama |
 | Trigger di `auth.users` | Tidak ada |
@@ -95,7 +96,7 @@ RPC: `delete_user_account` (tanpa parameter). Edge Function, Storage, Realtime: 
 | EkspresiKu | riwayat teks | `communication_events` (`tts_text`) |
 | SimbolKu | `simbolku_data`, riwayat kalimat | `card_categories`, `communication_cards`, `communication_events` (`symbol_sentence`) |
 | IngatKu | konten, skor | `ingatku_data`, `quiz_attempts` |
-| JadwalKu | lokal | `schedules`, `schedule_completions` (v2) |
+| JadwalKu | lokal | `schedules`, `schedule_completions` (v1, keputusan 11) |
 | Riwayat komunikasi | 6 tabel digabung di klien | `communication_events` |
 
 ## 4. Pendekatan yang dipertimbangkan
@@ -120,7 +121,7 @@ RPC: `delete_user_account` (tanpa parameter). Edge Function, Storage, Realtime: 
 | `quiz_attempts` | Skor IngatKu (bukan komunikasi) |
 | `card_categories`, `communication_cards` | Pengganti `simbolku_data`; konten global + per anak |
 | `card_category_links` | Satu kartu di beberapa kategori, berurutan (bagian 14) |
-| `category_starters` | Kata pembuka per kategori (bagian 14) |
+| `starter_sequences` | Susunan kartu untuk setiap kata pembuka (bagian 14.4); menggantikan `category_starters` |
 | `schedules`, `schedule_completions` | JadwalKu per anak (keputusan 11) |
 | `ingatku_data`, `tutorial_isyaratku_data`, `isyaratku_kamus` | Dipakai kode; konten referensi |
 | `app_operators` | Menentukan siapa boleh mengubah konten global |
@@ -185,7 +186,7 @@ Index `(child_id, occurred_at desc)`, `(recorded_by)`. Tidak ada update (riwayat
 
 ### 6.3 Konten
 
-**`card_categories`**: id; slug text unique not null; name text not null; sort_order int not null default 0; is_active boolean not null default true; created_at; updated_at. Isi awal: `kebutuhan`, `kegiatan`, `perasaan`. "Semua" bukan baris, hanya tampilan.
+**`card_categories`**: id; slug text unique not null (huruf kecil, angka, garis bawah); name text not null ≤ 40; **default_starter** text not null default `none`, check in (`mau`, `merasa`, `none`) = pembuka bawaan tab; sort_order int not null default 0; is_active boolean not null default true; created_at; updated_at. Isi awal: `kebutuhan` (mau), `kegiatan` (mau), `perasaan` (merasa). "Semua" bukan baris, hanya tampilan. Kategori nonaktif hanya terlihat operator.
 
 **`communication_cards`**
 
@@ -195,20 +196,21 @@ Index `(child_id, occurred_at desc)`, `(recorded_by)`. Tidak ada update (riwayat
 | owner_child_id | uuid | null = kartu global; FK `child_profiles` cascade |
 | card_type | text | not null default `word`; check in (`word`, `phrase`, `starter`) |
 | label | text | not null, ≤ 60 |
-| spoken_text | text | null = ucapkan label; wajib untuk `phrase` |
+| spoken_text | text | null = ucapkan label; ≤ 200; wajib untuk `phrase` |
+| starter_override | text | null = ikut `default_starter` kategori; `mau`/`merasa`/`none` = pembuka khusus kartu ini (bagian 14.4). Wajib `none` untuk `phrase`, wajib null untuk `starter` |
 | color_role | text | not null; check in (`orang`, `aksi`, `perasaan`, `sosial`, `benda`) (bagian 14.2) |
 | image_path | text | null; lokasi di Storage |
 | icon_name | text | null; fallback ikon yang sudah didukung `SimbolModel` |
 | sort_order | int | not null default 0; urutan di tampilan "Semua" |
 | is_active | boolean | not null default true |
-| created_by | uuid | FK `auth.users` set null |
+| created_by | uuid | default `auth.uid()`; FK `auth.users` set null |
 | created_at, updated_at | timestamptz | |
 
-Index `(owner_child_id, sort_order)`. Kolom `category_id` dari 03A **dihapus**, diganti tabel penghubung.
+Index `(owner_child_id, sort_order)`. Kolom `category_id` dari 03A **dihapus**, diganti tabel penghubung. Unique index parsial `(card_type, lower(label)) where owner_child_id is null`: kartu global tidak boleh kembar (juga kunci seed). Kartu `starter` selalu global.
 
-**`card_category_links`**: card_id uuid FK `communication_cards` cascade; category_id uuid FK `card_categories` restrict; sort_order int not null; PK `(card_id, category_id)`; index `(category_id, sort_order)`. Kartu `starter` tidak ditautkan ke kategori (trigger menolak).
+**`card_category_links`**: card_id uuid FK `communication_cards` cascade; category_id uuid FK `card_categories` restrict; sort_order int not null; created_at; PK `(card_id, category_id)`; index `(category_id, sort_order)`. Kartu `starter` tidak ditautkan ke kategori (trigger menolak). Tanpa UPDATE dari klien: urutan diubah dengan hapus lalu tambah.
 
-**`category_starters`**: category_id uuid FK cascade; position smallint check 1–5; card_id uuid FK `communication_cards` restrict; PK `(category_id, position)`. Kartu yang dirujuk harus `card_type = 'starter'` dan global (trigger memeriksa).
+**`starter_sequences`** (menggantikan `category_starters`, 03C-1): starter_key text check in (`mau`, `merasa`); position smallint check 1–5; card_id uuid FK `communication_cards` restrict; created_at; updated_at; PK `(starter_key, position)`. Isi: `mau` = saya, mau; `merasa` = saya, merasa. Kartu yang dirujuk harus `card_type = 'starter'` dan global (trigger memeriksa). Pembuka `none` tidak punya baris.
 
 **`ingatku_data`**: id bigint identity PK; kategori, nama_objek, deskripsi text not null; cara_penggunaan text null; gambar_url, pertanyaan, pilihan_a–pilihan_d, jawaban_benar text not null; check `jawaban_benar in (pilihan_a, pilihan_b, pilihan_c, pilihan_d)` (kuis membandingkan teks) ; created_at; updated_at.
 
@@ -234,9 +236,9 @@ Index `(owner_child_id, sort_order)`. Kolom `category_id` dari 03A **dihapus**, 
 | created_by | uuid | FK `auth.users` set null |
 | created_at, updated_at | timestamptz | |
 
-Index `(child_id, start_date)`. Urutan aktivitas dalam sehari = `time_of_day`.
+Index `(child_id, start_date)`. Urutan aktivitas dalam sehari = `time_of_day`. Trigger memeriksa: `timezone` harus nama zona IANA; `card_id` harus kartu global atau kartu pribadi anak yang sama, dan bukan kartu `starter`.
 
-**`schedule_completions`**: schedule_id FK cascade; occurrence_date date; status text check in (`done`, `skipped`); recorded_by FK set null; recorded_at timestamptz default now(). PK `(schedule_id, occurrence_date)`. Menggantikan `hiddenDates` ("Selesai untuk hari ini" = `done`).
+**`schedule_completions`**: schedule_id FK cascade; occurrence_date date; status text check in (`done`, `skipped`); recorded_by FK set null; recorded_at timestamptz default now(). PK `(schedule_id, occurrence_date)`. Menggantikan `hiddenDates` ("Selesai untuk hari ini" = `done`). `recorded_by` dan `recorded_at` diisi trigger dari pengguna yang terakhir mengubah status; klien tidak bisa mengirimnya.
 
 **Tetap lokal di perangkat:** nada dering, jenis nada, path rekaman/musik, URI, dan ID alarm Android. Aplikasi menyimpan pemetaan `schedule_id` → ID alarm secara lokal; ini juga memperbaiki H-03.
 
@@ -271,12 +273,16 @@ Fungsi pembantu RLS ada di `DATABASE_RLS_MATRIX.md`.
 
 | Nama | Jenis | Fungsi |
 |---|---|---|
-| `handle_new_user` | trigger `after insert` di `auth.users`, SECURITY DEFINER | Buat baris `profiles` dari `full_name` metadata. Harus sesederhana mungkin: error di sini menggagalkan pendaftaran |
-| `create_child_profile(display_name, birth_year)` | RPC SECURITY DEFINER | Buat anak + relasi `owner` dalam satu transaksi. Menolak anonymous |
+| `handle_new_user` | trigger `after insert` dan `after update of is_anonymous` di `auth.users`, SECURITY DEFINER | Buat baris `profiles` dari metadata `full_name`/`name`; tamu dilewati. Harus sesederhana mungkin: error di sini menggagalkan pendaftaran |
+| `public.create_child_profile(p_display_name, p_tts_rate, p_ai_suggestions_enabled)` | RPC SECURITY DEFINER | Buat anak + relasi `owner` dalam satu transaksi. Menolak tamu; maksimal 10 anak milik per akun (dikunci per akun agar tidak bisa dilewati permintaan bersamaan) |
 | `accept_caregiver_invitation(code)` | RPC SECURITY DEFINER (v2) | Validasi hash, masa berlaku, sekali pakai |
 | `set_updated_at` | trigger | |
-| `protect_last_owner` | trigger di `child_caregivers` | Tolak hapus/turunkan `owner` terakhir selama anaknya masih ada |
-| `purge_owned_children` | trigger `before delete` di `auth.users`, SECURITY DEFINER | Hapus anak yang pendampingnya hanya pengguna ini |
+| `protect_child_owner` | trigger di `child_caregivers`, SECURITY DEFINER | Tolak hapus/turunkan `owner` selama anaknya masih ada (juga dari SQL Editor) |
+| `purge_owned_children` | trigger `before delete` di `auth.users`, SECURITY DEFINER | Tolak bila akun owner anak yang masih punya pendamping lain; selain itu hapus anak milik akun ini |
+| `check_card_category_link`, `check_starter_sequence`, `check_schedule` | trigger validasi (hak pemanggil) | Kartu pembuka tidak masuk kategori; susunan pembuka hanya kartu starter global; zona waktu dan kartu jadwal valid |
+| `stamp_schedule_completion` | trigger | Isi `recorded_by`/`recorded_at` status jadwal |
+
+Semua fungsi ada di schema `private`, kecuali RPC `create_child_profile` di `public`. Fungsi pembantu RLS: `DATABASE_RLS_MATRIX.md` bagian 3.
 
 Risiko SECURITY DEFINER: fungsi berjalan dengan hak pemilik dan melewati RLS. Mitigasi wajib: `set search_path = ''` dengan nama objek berkualifikasi penuh; `revoke execute from public, anon` lalu grant seperlunya; selalu periksa `auth.uid()`; tidak menerima `user_id` dari klien; fungsi pembantu ditaruh di schema `private` yang tidak diekspos Data API.
 
@@ -347,7 +353,29 @@ Tambahan 2026-12-19:
 | 12 | Satu kartu dapat masuk beberapa kategori lewat tabel penghubung berurutan |
 | 13 | Kategori: Kebutuhan, Kegiatan, Perasaan; "Semua" hanya tampilan |
 
-Menunggu jawaban dosen: V-08, V-25, V-26. Masih terbuka: sumber gambar/teks konten awal beserta lisensinya, serta keputusan di bagian 14.6.
+Tambahan 2026-12-19 (Tahap 03C-1, jawaban bagian 14.6):
+
+| # | Keputusan |
+|---|---|
+| 14 | Warna kartu opsi A: warna mengikuti fungsi kata (14.2) |
+| 15 | Tab "Semua" memakai pembuka "saya mau" |
+| 16 | `toilet` masuk Kebutuhan; `selesai` masuk Kebutuhan dan Kegiatan |
+| 17 | `berpakaian` dan `ganti baju` tetap dua kartu |
+| 18 | `BAB` diucapkan "buang air besar" |
+| 19 | Status jadwal disimpan di v1 dan baru tampil di Riwayat pada v2 |
+| 20 | Koneksi MCP read-only ke project Singapore dilepas sebelum ada data asli (V-27) |
+| 21 | Perbaikan desain: pembuka dapat diganti per kartu (`mau`, `merasa`, atau tanpa pembuka), dengan bawaan dari kategori (14.4) |
+
+Tambahan 2026-12-19 (Tahap 03C-1 lanjutan):
+
+| # | Keputusan |
+|---|---|
+| 22 | Batas 10 anak hanya menghitung anak dengan peran `owner`; peran editor/viewer tidak ikut dihitung |
+| 23 | Kategori nonaktif hanya terlihat oleh operator |
+| 24 | Hanya kartu pertama yang menentukan pembuka. Pembuka harus bisa dihapus dan tidak boleh muncul dobel bila anak memilih kartu saya/mau/merasa sendiri (catatan UI 03C-4, bagian 14.4) |
+| 25 | Project uji Mumbai diterapkan lewat MCP `apply_migration`. Project Singapore nanti hanya lewat Supabase CLI, agar versi migration sama dengan nama file (`supabase/README.md`) |
+
+Menunggu jawaban dosen: V-08, V-25, V-26. Masih terbuka: sumber gambar/teks konten awal beserta lisensinya.
 
 ## 13. Validasi desain (Tahap 03B)
 
@@ -399,7 +427,7 @@ Status: **KOREKSI** = desain diubah oleh catatan ini · **KEPUTUSAN** = perlu ja
 | V-20 | KOREKSI | `private.child_role(child_id)` dipanggil per baris; lambat pada riwayat besar | Policy memakai `child_id in (select private.my_child_ids())` (fungsi mengembalikan anak milik pemanggil) |
 | V-21 | CATATAN | View di PostgreSQL melewati RLS secara bawaan | Bila nanti ada view: `with (security_invoker = true)` |
 | V-22 | CATATAN | Kode lama menghapus riwayat/kontak hanya dengan `id` | Aman setelah RLS; skenario uji 1 dan 13 membuktikannya |
-| V-27 | CATATAN | Koneksi MCP read-only untuk AI memakai role `supabase_read_only_user` yang **melewati RLS** dan dapat membaca semua data, termasuk `auth` | Aman selama belum ada data asli. Putuskan sebelum ada data anak: lepas koneksi atau hanya dipakai pada project uji |
+| V-27 | **DIPUTUSKAN** | Koneksi MCP read-only untuk AI memakai role `supabase_read_only_user` yang **melewati RLS** dan dapat membaca semua data, termasuk `auth` | Koneksi read-only ke project Singapore dilepas sebelum ada data asli (keputusan 20) |
 | V-28 | CATATAN | RLS otomatis untuk tabel baru di `public` aktif | Membantu; migration tetap menulis RLS eksplisit |
 
 ### 13.6 Data pribadi anak
@@ -448,7 +476,7 @@ Aturan usulan:
 | `sosial` | toska | permintaan tolong, penutup | tolong, selesai |
 | `benda` | netral | benda dan tempat | toilet |
 
-Pemetaan ini mengikuti pola mockup (saya biru, sebagian besar kartu hijau, tolong toska). Perbedaannya, semua kartu perasaan menjadi oranye, sehingga tab Perasaan seluruhnya oranye. **Keputusan 14.6-1.**
+Pemetaan ini mengikuti pola mockup (saya biru, sebagian besar kartu hijau, tolong toska). Perbedaannya, semua kartu perasaan menjadi oranye, sehingga tab Perasaan seluruhnya oranye. **Diputuskan: opsi A** (keputusan 14). Kode warna dan uji kontras dibuat di tema aplikasi (03C-4).
 
 ### 14.3 Kategori dan urutan
 
@@ -460,10 +488,25 @@ Pemetaan ini mengikuti pola mockup (saya biru, sebagian besar kartu hijau, tolon
 ### 14.4 Kata pembuka
 
 - `saya`, `mau`, `merasa` adalah kartu `card_type = 'starter'`. Mereka tidak tampil di grid dan tidak ditautkan ke kategori.
-- `category_starters` menentukan isi awal strip kalimat per tab, sesuai mockup:
-  - Kebutuhan dan Kegiatan: "saya mau";
-  - Perasaan: "saya merasa".
-- "Semua" tidak punya baris kategori. Usul: strip memakai pembuka kategori dengan `sort_order` terkecil (Kebutuhan, "saya mau"). **Keputusan 14.6-2.**
+- `starter_sequences` menyimpan susunan kartu untuk setiap pembuka: `mau` = "saya mau", `merasa` = "saya merasa". Pembuka `none` berarti tanpa pembuka.
+- Setiap kategori punya pembuka bawaan (`card_categories.default_starter`), sesuai mockup:
+  - Kebutuhan dan Kegiatan: `mau` ("saya mau");
+  - Perasaan: `merasa` ("saya merasa").
+- **Pengganti per kartu (perbaikan 03C-1, keputusan 21).** Pembuka per kategori saja menghasilkan "saya mau lapar" atau "saya mau tolong". Karena itu setiap kartu punya `starter_override`:
+  - null: ikut pembuka kategori;
+  - `mau` atau `merasa`: kartu selalu memakai pembuka itu;
+  - `none`: kartu diucapkan tanpa pembuka.
+- Pembuka efektif:
+  - di tab kategori: `starter_override` kartu; bila null, `default_starter` kategori tab itu;
+  - di tab "Semua": `starter_override` kartu; bila null, `default_starter` kategori pertama kartu itu (urut `card_categories.sort_order`);
+  - strip kosong di tab "Semua" menampilkan "saya mau" (keputusan 15).
+- Perilaku aplikasi (03C-4): strip menampilkan pembuka bawaan tab. Saat kartu **pertama** dipilih, pembuka diganti dengan pembuka efektif kartu itu. Kartu berikutnya tidak mengubah pembuka (keputusan 24).
+- **Catatan UI untuk 03C-4 (keputusan 24):**
+  - pembuka di strip harus bisa dihapus, sama seperti kartu lain;
+  - pembuka tidak boleh muncul dobel. Bila anak memilih kartu `saya`, `mau`, atau `merasa` sendiri, pembuka otomatis tidak ditambahkan lagi. Contoh yang harus dicegah: "saya mau saya mau makan".
+  - Aturan ini dikerjakan di aplikasi; database tidak berubah.
+- Ungkapan cepat (`phrase`) selalu `none` (dipaksa constraint). Kartu `starter` tidak punya pengganti.
+- Semua kartu seed sudah diperiksa: lapar dan sakit → `merasa`; tolong dan selesai → `none`; toilet diucapkan "ke toilet" (`DATABASE_SEED_PLAN.md` bagian 3). Dapat dicek ulang di database dengan `supabase/verification/seed_checks.sql`.
 - Pembuka per anak (mis. anak yang belum memakai "saya mau") ditunda ke v2, bersama `child_card_settings`.
 
 ### 14.5 Ungkapan cepat dan saran
@@ -472,15 +515,17 @@ Pemetaan ini mengikuti pola mockup (saya biru, sebagian besar kartu hijau, tolon
 - **Saran** ("Saran AI • Waktu makan", "Saran AI • Jadwal siang") **tidak disimpan**. Saran dihitung di aplikasi dari jadwal aktif (`schedules.card_id`) dan hanya muncul bila `child_profiles.ai_suggestions_enabled = true`. Aturan saran yang lebih kaya (mis. kartu terkait per aktivitas) dirancang di tahap AI (09).
 - Teks di mockup ("AI hanya memberi saran … tidak menebak perasaan") sejalan dengan arahan #10.
 
-### 14.6 Keputusan yang dibutuhkan
+### 14.6 Keputusan (dijawab 2026-12-19)
 
-| # | Pertanyaan | Saran |
+| # | Pertanyaan | Jawaban |
 |---|---|---|
-| 1 | Warna kartu: (A) mengikuti fungsi kata seperti tabel 14.2, sehingga semua perasaan oranye; atau (B) warna mockup dipertahankan tetapi dikunci per kartu (perasaan sebagian hijau, sebagian oranye) | A |
-| 2 | Kata pembuka di tab "Semua" = "saya mau"? | Ya |
-| 3 | `toilet` dan `selesai` hanya muncul di "Semua" dan saran. Masuk kategori apa? | toilet → Kebutuhan; selesai → Kegiatan |
-| 4 | `berpakaian` (Kegiatan) dan `ganti baju` (Kebutuhan) bermakna hampir sama. Pertahankan keduanya? | Satu kartu `ganti baju` di dua kategori |
-| 5 | `BAB` diucapkan sebagai "buang air besar"? | Ya |
-| 6 | Status jadwal disimpan di v1 tetapi baru muncul di Riwayat pada v2 (bagian 6.4). Sesuai maksud Anda? | Ya |
+| 1 | Warna kartu: (A) mengikuti fungsi kata seperti tabel 14.2, sehingga semua perasaan oranye; atau (B) warna mockup dipertahankan tetapi dikunci per kartu | **A** |
+| 2 | Kata pembuka di tab "Semua" = "saya mau"? | **Ya** |
+| 3 | `toilet` dan `selesai` hanya muncul di "Semua" dan saran. Masuk kategori apa? | **toilet → Kebutuhan; selesai → Kebutuhan dan Kegiatan** |
+| 4 | `berpakaian` (Kegiatan) dan `ganti baju` (Kebutuhan) bermakna hampir sama. Pertahankan keduanya? | **Tetap dua kartu** |
+| 5 | `BAB` diucapkan sebagai "buang air besar"? | **Ya** |
+| 6 | Status jadwal disimpan di v1 tetapi baru muncul di Riwayat pada v2 (bagian 6.4)? | **Ya** |
+
+Keputusan tambahan: koneksi read-only Singapore dilepas sebelum ada data asli (keputusan 20), pembuka per kartu (keputusan 21), dan keputusan 22–25 dari 03C-1 lanjutan (bagian 12).
 
 Daftar kartu awal: `docs/DATABASE_SEED_PLAN.md`.

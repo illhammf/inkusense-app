@@ -1,6 +1,6 @@
 # InkuSense — Known Issues
 
-Terakhir diperbarui: 2026-12-10 (Tahap 02). Berstatus **OPEN** kecuali disebut lain. Nomor baris merujuk kode saat audit Tahap 00.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). Berstatus **OPEN** kecuali disebut lain. Nomor baris merujuk kode saat audit Tahap 00.
 
 **Keyakinan:**
 - **Terbukti** = terlihat langsung di source/konfigurasi/output tool (belum tentu direproduksi di perangkat).
@@ -28,6 +28,14 @@ Terakhir diperbarui: 2026-12-10 (Tahap 02). Berstatus **OPEN** kecuali disebut l
 - **Dampak:** Backend tidak dapat direproduksi; isolasi data antar pengguna tidak dapat diverifikasi. `updateKontakPendamping`, `deleteKontakPendamping`, dan `deleteRiwayat` memfilter hanya `id`, jadi keamanannya sepenuhnya bergantung RLS.
 - **Keyakinan:** Ketiadaan skema terbukti; kondisi RLS di server UNKNOWN.
 - **Rekomendasi:** ekspor skema project lama (bila ada) atau rancang migration; aktifkan RLS dan uji dengan dua akun. Status: **NEEDS IMPLEMENTATION**.
+- **Perkembangan 2026-12-19 (03C-1):** migration v1 dengan RLS, seed, dan uji skenario sudah ada di `supabase/`.
+- **Perkembangan 2026-12-19 (03C-1 lanjutan):** **SEBAGIAN TERBUKTI.**
+  - Di project uji Mumbai `kmjxxwxkfptksjvnqtjm`, 9 migration dan seed sudah diterapkan, dan uji skenario lulus 165 dari 165 (`DATABASE_RLS_MATRIX.md` bagian 6).
+  - Belum terbukti: project Singapore (03C-2), Storage (skenario 12), Edge Function hapus akun (03C-5), dan aplikasi (03C-4).
+  - `get_advisors` tidak tersedia di MCP uji. Sebagai pengganti, lint Security/Performance Advisor diperiksa lewat SQL:
+    - bersih: 0001 (FK tanpa index), 0003 (`auth.uid()` per baris), 0007, 0008, 0002/0010 (view), 0011 (`search_path`), 0013 (RLS mati), 0014 (extension di `public`), 0015 (`user_metadata` di policy), 0017;
+    - ditemukan: 0028/0029 (function SECURITY DEFINER yang bisa dijalankan) untuk `public.create_child_profile` (disengaja, lihat I-05) dan `public.rls_auto_enable` (bawaan Supabase, I-05).
+  - Security Advisor resmi dan daftar schema yang diekspos belum dicek: M-19.
 
 ### H-02 — "Berhasil disimpan" tampil walaupun tidak tersimpan
 - **Lokasi:** `lib/services/riwayat_service.dart:71, 139-142`; pemanggil: `ekspresiku_screen.dart` (`_onSimpan`), `captionku_screen.dart` (`_onSimpan`), `result_screen.dart:123-132`
@@ -94,7 +102,8 @@ Terakhir diperbarui: 2026-12-10 (Tahap 02). Berstatus **OPEN** kecuali disebut l
 | M-15 | Mockup `docs/tampilan_rancangan/` berbeda dari aplikasi: nama "TemanBicara AAC", mode Pengasuh, kategori kartu lain | desain produk | Diputuskan 2026-12-19: nama tetap InkuSense, mockup jadi referensi; kategori Kebutuhan/Kegiatan/Perasaan. Warna kartu di mockup tidak konsisten antartab (`DATABASE_DESIGN.md` 14.2) | Terbukti |
 | M-16 | Transkripsi CaptionKu dapat memuat ucapan orang lain dan disimpan ke akun; kebijakan privasi belum menyebutnya | `captionku_screen.dart`, `privacy_policy_screen.dart` | Privasi pihak ketiga | Terbukti (alur) |
 | M-17 | Site URL Supabase masih `http://localhost:3000` dan Redirect URLs kosong, padahal Confirm email aktif | dashboard Auth | Tautan verifikasi email gagal dibuka di HP (akun tetap terverifikasi). **NEEDS USER ACTION** bersama deep link (M-08) | Terbukti (dashboard) |
-| M-18 | Koneksi MCP read-only untuk AI memakai role yang melewati RLS | konfigurasi Claude Code | Dapat membaca semua data, termasuk data anak di masa depan. Saat ini database kosong. Putuskan sebelum ada data asli (V-27) | Terbukti (Q24, cek sesi) |
+| M-18 | Koneksi MCP read-only untuk AI memakai role yang melewati RLS | konfigurasi Claude Code | Dapat membaca semua data, termasuk data anak di masa depan. Saat ini database kosong. **Diputuskan 2026-12-19:** koneksi ke Singapore dilepas sebelum ada data asli (keputusan 20). **NEEDS USER ACTION** saat itu tiba | Terbukti (Q24, cek sesi) |
+| M-19 | Security Advisor resmi dan daftar schema yang diekspos di project uji belum dicek | dashboard project uji `kmjxxwxkfptksjvnqtjm` | `get_advisors` tidak tersedia di MCP uji, dan pengaturan schema Data API tidak terbaca lewat SQL. Pemeriksaan pengganti lewat SQL bersih (H-01). Perlu dicek di dashboard: Security Advisor, dan schema `private` **tidak** ada di daftar schema yang diekspos. **NEEDS USER ACTION** | Dugaan (belum dicek) |
 | M-11 | Aksesibilitas minim | seluruh UI | Hanya sedikit `Semantics`/`tooltip`; belum diuji TalkBack/ukuran font | Dugaan (perlu audit khusus) |
 
 ## LOW
@@ -110,6 +119,7 @@ Terakhir diperbarui: 2026-12-10 (Tahap 02). Berstatus **OPEN** kecuali disebut l
 | L-09 | Password di-`trim()` sebelum dikirim (perilaku lama, dipertahankan agar akun yang ada tetap bisa masuk) | layar login, register, keamanan |
 | L-08 | Heap dump `*.hprof` (± 1,4 GB) tidak di-ignore Git bila Gradle kehabisan memori | `.gitignore` |
 | L-07 | 57 info `deprecated_member_use` (51 `withOpacity`, 4 opsi STT, `anonKey`, `ringStream`) | `flutter analyze` |
+| L-10 | Versi migration di project uji adalah waktu penerapan (`20261219032932` …), bukan nama file (`20261219000100` …), karena diterapkan lewat MCP `apply_migration`. Project Singapore nanti hanya lewat Supabase CLI agar versinya sama dengan nama file. Bila CLI dipakai di project uji, riwayatnya diselaraskan dulu (`supabase/README.md`) | project uji |
 
 ## INFORMATIONAL
 
@@ -117,3 +127,6 @@ Terakhir diperbarui: 2026-12-10 (Tahap 02). Berstatus **OPEN** kecuali disebut l
 - I-02: `.gitignore` sudah mencakup `.env*`, keystore, dan `key.properties`.
 - I-03: Banyak dependency punya versi mayor lebih baru. **Jangan upgrade massal.**
 - I-04: `CLAUDE.md` (belum di-track Git) ada di root pada awal audit, tetapi sudah tidak ada saat audit selesai. Bukan dihapus oleh perintah audit; penyebabnya UNKNOWN.
+- I-05: Function SECURITY DEFINER yang bisa dijalankan klien (lint 0028/0029):
+  - `public.create_child_profile`: hanya `authenticated`, dan disengaja. Function ini menolak tamu dan membatasi 10 anak milik; diuji di 10h, 11b, 15c, dan 19.
+  - `public.rls_auto_enable`: bawaan Supabase, sudah ada sebelum migration, dipakai event trigger `ensure_rls`. Fungsi ini mengembalikan `event_trigger`, sehingga tidak bisa dipanggil langsung. Tidak diubah.

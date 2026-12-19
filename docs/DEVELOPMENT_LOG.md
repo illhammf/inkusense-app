@@ -203,3 +203,96 @@ Pemilik project menjalankan Q01–Q24 dan menyerahkan hasilnya; setelah ditinjau
 Diperbarui: `docs/sql/01_inspection_results.md`, `DATABASE_DESIGN.md`, `DATABASE_ERD.md` (ditulis ulang), `DATABASE_RLS_MATRIX.md`, `DATABASE_IMPLEMENTATION_PLAN.md`, roadmap, known issues, log ini. Baru: `DATABASE_SEED_PLAN.md`.
 
 Tidak ada perubahan database, migration, atau kode aplikasi. Tidak ada staging, commit, atau push.
+
+## 2026-12-19 — Tahap 03C-1: migration di database uji (TERHENTI di gerbang koneksi)
+
+### Keputusan yang diterima
+Jawaban 14.6: warna opsi A; "Semua" = "saya mau"; toilet → Kebutuhan; selesai → Kebutuhan dan Kegiatan; berpakaian dan ganti baju tetap dua kartu; BAB = "buang air besar"; status jadwal di Riwayat pada v2; koneksi read-only Singapore dilepas sebelum ada data asli. Dicatat sebagai keputusan 14–21 di `DATABASE_DESIGN.md` bagian 12.
+
+### Perbaikan desain: pembuka per kartu
+Pembuka per kategori menghasilkan "saya mau lapar" dan "saya mau tolong". Desain baru:
+- `card_categories.default_starter`: pembuka bawaan tab;
+- `communication_cards.starter_override`: `mau`, `merasa`, atau `none`; null berarti ikut kategori;
+- `starter_sequences` menggantikan `category_starters`.
+
+Semua 33 kartu kata dan ungkapan diperiksa. lapar dan sakit diganti ke `merasa`; tolong, selesai, dan semua ungkapan ke `none`; toilet diucapkan "ke toilet".
+
+### File
+Baru:
+- `supabase/migrations/` (9 file);
+- `supabase/seed.sql`;
+- `supabase/verification/rls_scenarios.sql`, `post_migration_checks.sql`, `seed_checks.sql`;
+- `supabase/README.md`.
+
+Diperbarui: `DATABASE_DESIGN.md`, `DATABASE_SEED_PLAN.md` (ditulis ulang), `DATABASE_ERD.md`, `DATABASE_RLS_MATRIX.md` (bagian 6 baru), `DATABASE_IMPLEMENTATION_PLAN.md`, roadmap, known issues, log ini.
+
+### Penerapan ke database uji: TIDAK dilakukan
+- Konfigurasi MCP `supabase-inkusense-test` dicek tanpa menampilkan token: `project_ref = kmjxxwxkfptksjvnqtjm` (cocok).
+- Pemeriksaan read-only sebelum menulis gagal 4 kali dengan "Connection terminated due to connection timeout": 3× `execute_sql`, 1× `list_tables`. Isi schema `public` belum dapat dipastikan.
+- Sesuai instruksi, pekerjaan berhenti di gerbang ini. Tidak ada migration, seed, atau uji yang dijalankan. Konektor lain tidak dipakai, dan project Singapore tidak disentuh.
+- Akibatnya, SQL di `supabase/` **belum pernah divalidasi oleh PostgreSQL**. Satu kesalahan ditemukan lewat tinjauan manual dan langsung diperbaiki: constraint ungkapan meloloskan `starter_override` null, karena CHECK menerima NULL. Kini memakai `is not distinct from`.
+
+### Pengujian
+Tidak ada. Skenario 1–20 berstatus BELUM DIJALANKAN (`DATABASE_RLS_MATRIX.md` bagian 6). Skenario 12 dan bagian Edge Function di skenario 14 berstatus BELUM DIUJI.
+
+Kode aplikasi dan `.env` tidak diubah. Tidak ada staging, commit, atau push.
+
+### Berikutnya
+Pemilik project memeriksa project uji di dashboard (kemungkinan dijeda, paket Free). Setelah koneksi pulih, 03C-1 dilanjutkan dari gerbang koneksi (`supabase/README.md`).
+
+## 2026-12-19 — Tahap 03C-1 lanjutan: uji kering dan penerapan ke database uji
+
+### Keputusan yang diterima
+Dicatat sebagai keputusan 22–25 di `DATABASE_DESIGN.md` bagian 12:
+- Batas 10 anak hanya menghitung anak milik (`owner`).
+- Kategori nonaktif hanya terlihat oleh operator.
+- Hanya kartu pertama yang menentukan pembuka. Pembuka harus bisa dihapus dan tidak boleh dobel bila anak memilih saya/mau/merasa sendiri; ini catatan UI 03C-4 (bagian 14.4).
+- Mumbai diterapkan lewat MCP `apply_migration`; Singapore nanti hanya lewat Supabase CLI (`supabase/README.md`).
+
+### Gerbang
+Lewat MCP `supabase-inkusense-test` saja:
+- `project_ref` = `kmjxxwxkfptksjvnqtjm`;
+- schema `public` tanpa tabel (hanya function bawaan `rls_auto_enable`);
+- belum ada migration, schema `private`, akun, atau bucket.
+
+### Uji kering (satu transaksi, ROLLBACK)
+- Sembilan migration, seed (dua kali), `rls_scenarios.sql`, `post_migration_checks.sql`, dan `seed_checks.sql` dijalankan dalam satu perintah `begin; … rollback;`.
+- Isi file dimuat lebih dulu ke tabel sementara `zz_dry_run.files`, dicocokkan md5-nya dengan file asli (komentar dibuang, token sama), lalu dijalankan berurutan oleh satu blok `DO`.
+- Dipastikan tidak ada BEGIN, COMMIT, atau ROLLBACK lain di dalamnya.
+- Hasil: semua migration OK, uji RLS lulus, C00 0 pelanggaran.
+- Setelah rollback, database kembali kosong. Schema `zz_dry_run` lalu dihapus dan dicek ulang.
+- Bug di alat bantu (bukan di file asli): pemecah query `post_migration_checks.sql` menyisakan sebagian baris judul komentar. Diperbaiki, lalu setiap query dibuktikan sama dengan file asli.
+
+### Uji yang diperketat
+Dua uji di `rls_scenarios.sql` bisa lulus walaupun policy salah. Policy dan migration tidak diubah.
+- **10e** memeriksa `count(*) >= 0`, yang selalu benar. Kini 10e harus melihat tepat 1 baris dari IngatKu, tutorial, kamus, dan `starter_sequences`. Kontrol baru 09-kontrol-h/i membuat datanya.
+- **14d-bersih** hanya menghitung anak X. Kini menghitung kesepuluh anak A. Uji baru **14d-yatim**: tidak ada anak tanpa owner.
+- **Bukti:** dua kesalahan sengaja dipasang di transaksi terpisah yang dibatalkan:
+  - `starter_sequences_select` diganti `using (false)`;
+  - penghapusan akun dibuat hanya menghapus anak yang punya riwayat.
+  
+  Hasilnya 162/165, dan yang gagal tepat 10e, 14d-bersih, dan 14d-yatim.
+- Jumlah pemeriksaan naik dari 162 menjadi 165. Uji kering diulang dengan versi baru: 165/165 lulus.
+
+### Penerapan ke project uji
+- Sembilan migration diterapkan lewat `apply_migration` dari file asli. Versinya adalah waktu penerapan, `20261219032932` … `20261219033215` (`supabase/README.md`).
+- Dua migration pertama tidak sengaja dikirim bersamaan. Keduanya berhasil, dan urutannya terbukti benar: `identity` bergantung pada `private_schema`, dan versinya 032932 < 032933. Migration berikutnya diterapkan satu per satu.
+- Seed dijalankan dua kali: 3 kategori, 36 kartu, 39 tautan, 4 susunan. md5 isi keempat tabel sama persis di kedua putaran, jadi tidak ada data ganda dan ID tetap.
+- Uji ulang:
+  - `rls_scenarios.sql`: 165 dari 165 lulus, 2 BELUM DIUJI (12 Storage, 14-edge Edge Function); akun uji tersisa 0;
+  - S01–S04 dan C00–C08: md5 sama dengan uji kering.
+- `get_advisors` tidak tersedia di MCP uji. Lint advisor diperiksa lewat SQL: bersih, kecuali 0028/0029 untuk `create_child_profile` (disengaja) dan `rls_auto_enable` (bawaan Supabase). Lihat H-01, M-19, dan I-05 di `KNOWN_ISSUES.md`.
+- Tidak ada timeout.
+
+### File
+- Diubah: `supabase/verification/rls_scenarios.sql` (uji diperketat), `supabase/README.md`.
+- Dokumen: `DATABASE_DESIGN.md`, `DATABASE_RLS_MATRIX.md` (bagian 6), `DATABASE_SEED_PLAN.md`, `DATABASE_IMPLEMENTATION_PLAN.md`, roadmap, known issues, log ini.
+- Migration dan `seed.sql` tidak diubah, karena tidak ada bug yang ditemukan di keduanya.
+
+### Pengujian
+Skenario 1–11 dan 13–20 LULUS di project uji. Skenario 12 dan bagian Edge Function di skenario 14 BELUM DIUJI.
+
+Project Singapore, kode aplikasi, dan `.env` tidak disentuh. Tidak ada staging, commit, atau push.
+
+### Berikutnya
+Pemilik project mengecek Security Advisor dan daftar schema yang diekspos di dashboard project uji (M-19). 03C-2 (Singapore, lewat Supabase CLI) baru dimulai setelah ada instruksi.
