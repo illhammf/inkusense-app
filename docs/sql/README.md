@@ -1,6 +1,6 @@
 # Panduan menjalankan inspeksi database
 
-File: `00_database_introspection.sql` (24 query, Q01–Q24). Semuanya hanya membaca katalog database; tidak ada yang mengubah apa pun.
+File: `00_database_introspection.sql` (25 query, Q01–Q25). Semuanya hanya membaca katalog database; tidak ada yang mengubah apa pun.
 
 **Jangan pernah membagikan:** password database, Secret key / `service_role`, JWT secret, connection string, atau isi Vault. Query ini tidak memerlukan satu pun dari itu.
 
@@ -13,7 +13,7 @@ File: `00_database_introspection.sql` (24 query, Q01–Q24). Semuanya hanya memb
 
 1. Salin isi `00_database_introspection.sql` ke editor.
 2. **Blok satu query** (dari baris komentar `-- Qxx` sampai titik koma), lalu klik **Run** (atau Ctrl+Enter). Bila ada teks yang diblok, hanya teks itu yang dijalankan.
-3. Ulangi untuk Q01 sampai Q24.
+3. Ulangi untuk Q01 sampai Q25.
 
 Mengapa satu per satu: bila semua dijalankan sekaligus, SQL Editor biasanya hanya menampilkan hasil query terakhir.
 
@@ -30,7 +30,8 @@ Bila satu query error (misalnya kolom tidak ada di versi project Anda), salin pe
 | Q04, Q10 | Tabel dengan `rls_enabled = false` dan hak `anon` = berisiko terbuka |
 | Q07 | Apa yang ikut terhapus atau menghalangi saat akun dihapus |
 | Q11 | Apakah tabel baru otomatis bisa diakses `anon`/`authenticated` |
-| Q12 | Fungsi; `body_mentions_possible_secret = true` perlu diperhatikan |
+| Q12 | Fungsi buatan sendiri; `body_mentions_possible_secret = true` perlu diperhatikan |
+| Q25 | Semua fungsi di schema yang diekspos, termasuk milik extension |
 | Q13 | Trigger, terutama pada `auth.users` |
 | Q16–Q18 | Storage |
 | Q19–Q21 | Auth (jumlah saja) |
@@ -66,4 +67,4 @@ Pengaturan berikut ada di dashboard, bukan di database. Cukup tuliskan nilainya 
 
 ## 6. Menyerahkan hasil
 
-Kirim file teks hasil Q01–Q24 dan catatan bagian 5 di chat. Hasil ini dipakai untuk memastikan desain di `docs/DATABASE_DESIGN.md` bagian 13 dan menyusun migration pada tahap berikutnya.
+Kirim file teks hasil Q01–Q25 dan catatan bagian 5 di chat. Hasil ini dipakai untuk memastikan desain di `docs/DATABASE_DESIGN.md` bagian 13 dan menyusun migration pada tahap berikutnya.

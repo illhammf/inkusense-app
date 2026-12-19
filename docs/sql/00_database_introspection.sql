@@ -336,3 +336,24 @@ select rolname, rolsuper, rolcreaterole, rolcanlogin, rolbypassrls
 from pg_roles
 where rolname !~ '^pg_'
 order by rolname;
+
+
+-- Q25. Fungsi di schema yang DIEKSPOS Data API, termasuk milik extension.
+--      (Q12 sengaja mengecualikan fungsi extension dan schema graphql_public.)
+--      Ganti daftar schema di baris "in (...)" bila nama schema yang diekspos
+--      di dashboard berbeda. from_extension = extension pemilik fungsi.
+select
+  n.nspname as schema,
+  p.proname as name,
+  pg_get_function_identity_arguments(p.oid) as arguments,
+  pg_get_function_result(p.oid)             as returns,
+  (select e.extname from pg_depend d join pg_extension e on e.oid = d.refobjid
+    where d.objid = p.oid and d.deptype = 'e' limit 1) as from_extension,
+  p.prosecdef                                               as security_definer,
+  pg_get_userbyid(p.proowner)                               as owner,
+  has_function_privilege('anon', p.oid, 'EXECUTE')          as anon_can_execute,
+  has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_can_execute
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname in ('public', 'graphql_public')
+order by 1, 2;

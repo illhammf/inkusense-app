@@ -32,7 +32,7 @@ Mockup memuat tombol **"Pengasuh"**, kategori **Semua / Kebutuhan / Kegiatan / P
 | Storage bucket, pengaturan Auth (provider, confirm email) | **[?]** belum diperiksa |
 | Default grant Data API untuk tabel baru | **[?]** belum diperiksa; desain menulis grant secara eksplisit |
 
-Query pemeriksaan read-only: `docs/sql/00_database_introspection.sql` (panduan `docs/sql/README.md`). Hasilnya belum ada.
+Query pemeriksaan read-only: `docs/sql/00_database_introspection.sql` (panduan `docs/sql/README.md`). Hasil cek dashboard 2026-12-19 ada di `docs/sql/01_inspection_results.md`; hasil query SQL belum ada.
 
 ## 3. Audit source code
 

@@ -177,3 +177,11 @@ Tidak ada SQL yang dijalankan, baik di Supabase maupun lokal. Sintaks query belu
 
 ### Berikutnya
 Pemilik project menjalankan Q01–Q24 dan menyerahkan hasilnya; setelah ditinjau, Tahap 03C (migration).
+
+## 2026-12-19 — Tahap 03B (lanjutan): hasil cek dashboard
+
+- Dicatat di `docs/sql/01_inspection_results.md`: Email dan Confirm email aktif; Anonymous dan Google mati; Site URL `http://localhost:3000`; Redirect URLs kosong; 2 schema diekspos; auto-expose mati; 1 function di schema yang diekspos.
+- Project aplikasi dipastikan `xiuxpanpxzmzljlggmeh` (Singapore) dengan mencocokkan `.env` tanpa menampilkan nilainya. Project `inkusense` (Mumbai) tidak dipakai.
+- Konektor Supabase di sesi ini punya akses tulis, jadi tidak dipakai untuk menjalankan query (instruksi pemilik project). Tidak ada SQL yang dijalankan.
+- Celah ditemukan: Q12 tidak menampilkan fungsi milik extension/`graphql_public`. Ditambahkan Q25.
+
