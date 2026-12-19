@@ -1,6 +1,6 @@
 # InkuSense — Matriks RLS (usulan)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). Policy ada di migration `supabase/migrations/`, dan skenario bagian 5 ada sebagai uji di `supabase/verification/rls_scenarios.sql`. **Keduanya sudah dijalankan di project uji Mumbai `kmjxxwxkfptksjvnqtjm`: 165 dari 165 pemeriksaan lulus.** Storage (skenario 12) dan Edge Function (bagian skenario 14) BELUM DIUJI (bagian 6). Project Singapore belum diterapkan. Contoh SQL di bagian 3–4 adalah versi 03A; yang berlaku adalah migration. Koreksi dari validasi 03B (`DATABASE_DESIGN.md` bagian 13) sudah dimasukkan: satu owner per anak (V-01, V-04), konten hanya untuk `authenticated` (V-14, diputuskan), dan pola policy berbasis daftar anak (V-20).
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). Policy ada di migration `supabase/migrations/`, dan skenario bagian 5 ada sebagai uji di `supabase/verification/rls_scenarios.sql`. **Keduanya sudah dijalankan di project uji Mumbai `kmjxxwxkfptksjvnqtjm`: 176 dari 176 pemeriksaan lulus** (setelah perbaikan 03C-1b). Storage (skenario 12) dan Edge Function (bagian skenario 14) BELUM DIUJI (bagian 6). Project Singapore belum diterapkan. Contoh SQL di bagian 3–4 adalah versi 03A; yang berlaku adalah migration. Koreksi dari validasi 03B (`DATABASE_DESIGN.md` bagian 13) sudah dimasukkan: satu owner per anak (V-01, V-04), konten hanya untuk `authenticated` (V-14, diputuskan), dan pola policy berbasis daftar anak (V-20).
 
 ## 1. Prinsip
 
@@ -187,14 +187,15 @@ Akun: **A** (owner anak X), **B** (tanpa relasi), **C** (viewer anak X), **D** (
 | 19 | A membuat anak ke-11 | ditolak |
 | 20 | `anon` / `authenticated` menjalankan TRUNCATE pada tabel aplikasi | ditolak |
 
-## 6. Status uji (Tahap 03C-1)
+## 6. Status uji (Tahap 03C-1 dan 03C-1b)
 
 Uji ada di `supabase/verification/rls_scenarios.sql`: satu transaksi dengan akun palsu `*@rls-test.invalid`, yang selalu dibatalkan di akhir. Setiap skenario punya pemeriksaan negatif dan kontrol positif (ID `..-kontrol`), agar hasil "0 baris" tidak lulus hanya karena datanya memang tidak ada.
 
 **2026-12-19: dijalankan di project uji Mumbai `kmjxxwxkfptksjvnqtjm`**, lewat MCP `supabase-inkusense-test` saja:
 
-1. **Uji kering:** 9 migration, seed (dua kali), skenario ini, `post_migration_checks.sql`, dan `seed_checks.sql` dijalankan dalam satu transaksi yang diakhiri ROLLBACK. Hasilnya **165 dari 165 lulus**, 2 BELUM DIUJI. Setelah rollback database kembali kosong.
-2. **Setelah migration diterapkan:** uji dijalankan ulang dan hasilnya sama, 165 dari 165. Akun uji yang tertinggal: 0.
+1. **03C-1, uji kering:** 9 migration, seed (dua kali), skenario ini, `post_migration_checks.sql`, dan `seed_checks.sql` dijalankan dalam satu transaksi yang diakhiri ROLLBACK. Hasilnya **165 dari 165 lulus**, 2 BELUM DIUJI. Setelah rollback database kembali kosong.
+2. **03C-1, setelah migration diterapkan:** uji dijalankan ulang dan hasilnya sama, 165 dari 165. Akun uji yang tertinggal: 0.
+3. **03C-1b:** 11 pemeriksaan baru (bagian 6.3), lalu migration ke-10. Uji kering 176/176, dan setelah diterapkan juga 176/176. Akun uji yang tertinggal: 0.
 
 | # | ID pemeriksaan | Jumlah | Status |
 |---|---|---|---|
@@ -220,7 +221,10 @@ Uji ada di `supabase/verification/rls_scenarios.sql`: satu transaksi dengan akun
 | 20 | 20a (authenticated), 20b (anon), 16 tabel | 2 | LULUS |
 | — | P-01–P-16 (trigger profil, RPC) | 16 | LULUS |
 | — | T-01–T-10 (constraint dan trigger) | 10 | LULUS |
-| | **Total** | **165 + 2** | **165 lulus, 2 belum diuji** |
+| — | T-11, T-11-kontrol, T-11-ubah (stempel status jadwal, 03C-1b) | 3 | LULUS |
+| — | T-12a/b, T-12-kontrol-a/b/c, T-12-ulang (`created_at` riwayat, 03C-1b) | 6 | LULUS |
+| — | T-13, T-13-kontrol (`total_questions > 0`, 03C-1b) | 2 | LULUS |
+| | **Total** | **176 + 2** | **176 lulus, 2 belum diuji** |
 
 Uji dijalankan sebagai `postgres`; peran pengguna disimulasikan dengan `set local role` dan klaim JWT. Skenario 12 dan 14-edge tidak ditulis lulus.
 
@@ -241,14 +245,14 @@ Hasilnya 162 dari 165 lulus, dan tepat tiga uji gagal: 10e (`ok:1/1/1/0`), 14d-b
 
 ### 6.2 Pemeriksaan grant dan RLS (`post_migration_checks.sql`)
 
-Hasil sama di uji kering dan di database yang sudah diterapkan.
+Hasil sama di uji kering dan di database yang sudah diterapkan. Tabel ini sudah mencakup migration ke-10 (03C-1b).
 
 | ID | Hasil |
 |---|---|
-| C00 | 0 pelanggaran |
+| C00 | 0 pelanggaran. Sejak 03C-1b C00 juga memeriksa kolom stempel server (`created_at` riwayat dan kuis, `recorded_at`/`recorded_by` status jadwal) yang dapat diisi klien |
 | C01 | 16 tabel; semua RLS aktif; pemilik `postgres`; total 61 policy |
 | C02 | Hak tabel hanya untuk `authenticated`. Tidak ada hak untuk `anon` atau PUBLIC, dan tidak ada TRUNCATE, REFERENCES, atau TRIGGER |
-| C03 | Hak per kolom sesuai desain: UPDATE di `child_profiles`, `communication_cards`, `kontak_pendamping`, `profiles`, `schedules`, `schedule_completions` (hanya `status`), dan INSERT `schedule_completions` (`schedule_id`, `occurrence_date`, `status`) |
+| C03 | Hak per kolom sesuai desain: UPDATE di `child_profiles`, `communication_cards`, `kontak_pendamping`, `profiles`, `schedules`, `schedule_completions` (hanya `status`); INSERT `schedule_completions` (`schedule_id`, `occurrence_date`, `status`); sejak 03C-1b INSERT `communication_events` (`id`, `child_id`, `recorded_by`, `kind`, `text_content`, `sign_mode`, `occurred_at`) dan `quiz_attempts` (`id`, `child_id`, `recorded_by`, `score`, `total_questions`, `occurred_at`) |
 | C04 | 15 function aplikasi, semua `search_path=""`; tidak ada yang bisa dijalankan `anon` atau PUBLIC. Yang bisa dijalankan `authenticated` hanya helper policy dan RPC `create_child_profile`. Baris ke-16 adalah `public.rls_auto_enable` bawaan Supabase (lihat `KNOWN_ISSUES.md` H-01) |
 | C05 | 61 policy |
 | C06 | 17 trigger, 3 di antaranya di `auth.users` |
@@ -256,3 +260,27 @@ Hasil sama di uji kering dan di database yang sudah diterapkan.
 | C08 | Akun uji tersisa: 0 |
 
 Pemeriksaan pengganti Security Advisor ada di `KNOWN_ISSUES.md` (H-01), karena `get_advisors` tidak tersedia di MCP uji.
+
+### 6.3 Perbaikan setelah review independen (03C-1b)
+
+Review independen mereproduksi 165/165, tetapi menemukan tiga celah yang tidak tertangkap uji. Perbaikannya ada di migration `20261219001000_integrity_fixes.sql` (`DATABASE_DESIGN.md` 13.8).
+
+| Uji | Yang dibuktikan |
+|---|---|
+| T-11-kontrol | Persiapan: dua status jadwal X yang dicatat D diberi `recorded_at` lama (2026-01-02). Trigger stempel dimatikan sebentar agar persiapan ini tidak ikut memicunya |
+| T-11 | Setelah akun D dihapus, kedua status itu: `recorded_by` null, `recorded_at` tetap waktu lama (`2/2/2`) |
+| T-11-ubah | Status yang diubah A tetap diberi `recorded_by` = A dan `recorded_at` baru (trigger masih berjalan saat `status` berubah) |
+| T-12a, T-12b | Klien mengirim `created_at` pada riwayat komunikasi atau skor kuis: ditolak (42501) |
+| T-12-kontrol-a/b | `id`, `child_id`, `recorded_by`, dan `occurred_at` tetap boleh dikirim |
+| T-12-kontrol-c | `created_at` diisi server, sedangkan `occurred_at` kiriman klien (kemarin) tetap tersimpan |
+| T-12-ulang | Event yang sama dikirim ulang dengan `on conflict (id) do nothing` (pola `ignoreDuplicates`): tidak error, tidak dobel (`0/1`) |
+| T-13 | `total_questions = 0` ditolak (23514) |
+| T-13-kontrol | `total_questions = 1` diterima |
+
+**Bukti uji baru gagal tanpa perbaikan.** Uji baru dijalankan lebih dulu di database uji yang belum diperbaiki:
+- hasilnya **172 dari 176 lulus**;
+- yang gagal tepat empat uji: T-12a (`ok:1`), T-12b (`ok:1`), T-13 (`ok:1`), dan T-11 (`ok:2/0/2`, artinya `recorded_at` berubah saat akun dihapus);
+- C00 juga melaporkan `communication_events.created_at` dan `quiz_attempts.created_at` dapat di-INSERT klien.
+
+Setelah migration ke-10, hasilnya 176/176 dan C00 kosong, baik di uji kering maupun setelah diterapkan.
+

@@ -1,6 +1,6 @@
 # InkuSense — Rencana Implementasi Database (Tahap 03C)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). **03C-1 selesai di project uji Mumbai:** 9 migration dan seed diterapkan; uji 165 dari 165 lulus (Storage dan Edge Function BELUM DIUJI). Project Singapore belum disentuh. Langkah berikutnya, 03C-2, menunggu persetujuan. Penomoran: 03A desain, 03B inspeksi read-only, 03C implementasi.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). **03C-1 dan 03C-1b selesai di project uji Mumbai:** 10 migration dan seed diterapkan; uji 176 dari 176 lulus (Storage dan Edge Function BELUM DIUJI). Supabase CLI 3.7.0 dan `supabase/config.jsonc` sudah disiapkan untuk 03C-2, tetapi belum dijalankan. Project Singapore belum disentuh. 03C-2 menunggu persetujuan. Penomoran: 03A desain, 03B inspeksi read-only, 03C implementasi.
 
 ## Langkah 0 — Pemeriksaan database (Tahap 03B, read-only)
 
@@ -11,7 +11,8 @@ Query: `docs/sql/00_database_introspection.sql` (Q01–Q25). **Selesai 2026-12-1
 | Tahap | Isi | Selesai bila |
 |---|---|---|
 | 03C-1 | Buat `supabase/migrations/` di repository: identitas, anak, kartu, jadwal, RLS, fungsi, trigger; seed konten global; uji RLS | Migration berjalan dari database kosong di project uji `kmjxxwxkfptksjvnqtjm` (hanya lewat MCP `supabase-inkusense-test`), seed berhasil, dan skenario RLS 1–11, 13–20 lulus (12 dan bagian Edge Function di 14 BELUM DIUJI); termasuk backfill `profiles` (V-11). **Status: SELESAI 2026-12-19** (`DATABASE_RLS_MATRIX.md` bagian 6) |
-| 03C-2 | Terapkan ke project utama **setelah disetujui**, hanya lewat Supabase CLI agar versi migration sama dengan nama file (keputusan 25) | Hasil Langkah 0 sesudahnya cocok dengan migration; uji ulang dengan dua akun |
+| 03C-1b | Perbaikan setelah review: stempel status jadwal, `created_at` riwayat diisi server, `total_questions > 0` (`DATABASE_DESIGN.md` 13.8); persiapan CLI | Uji baru gagal tanpa perbaikan dan lulus dengan perbaikan; 176/176 di project uji. **Status: SELESAI 2026-12-19** |
+| 03C-2 | Terapkan ke project utama **setelah disetujui**, hanya lewat Supabase CLI agar versi migration sama dengan nama file (keputusan 25). Perintah persisnya di `supabase/README.md` | Hasil Langkah 0 sesudahnya cocok dengan migration; uji ulang dengan dua akun |
 | 03C-3 | Konten: seed kategori, kartu, pembuka, ungkapan (`DATABASE_SEED_PLAN.md`), `ingatku_data`, tutorial, kamus; bucket `content`; operator pertama | Skenario 8–10 lulus; konten tampil di perangkat |
 | 03C-4 | Sesuaikan aplikasi (tabel di bawah) | Test lulus; register → buat profil anak → simpan riwayat → tampil, diuji di perangkat |
 | 03C-5 | Edge Function `delete-account` | Skenario 14 lulus; akun uji terhapus tanpa data yatim |
@@ -19,7 +20,7 @@ Query: `docs/sql/00_database_introspection.sql` (Q01–Q25). **Selesai 2026-12-1
 
 Aturan migration: satu file per perubahan; tidak mengedit migration yang sudah diterapkan (sembilan file 03C-1 sudah diterapkan di project uji, jadi perubahan skema berikutnya dibuat sebagai file baru); setiap tabel dibuat bersama RLS-nya dalam file yang sama; dijalankan sebagai `postgres`; setiap tabel `revoke all ... from anon, authenticated` dan setiap function `revoke execute ... from public, anon` sebelum grant eksplisit (hasil Q11).
 
-Urutan dalam 03C-1 (satu file per langkah, `supabase/migrations/20261219000100` … `000900`): schema `private` → `profiles` + `handle_new_user` + `app_operators` → `child_profiles` (tanpa `birth_year`, V-23), `child_caregivers` (satu owner, V-01) + RPC → `kontak_pendamping` → konten (`card_categories`, `communication_cards`, `card_category_links`, `starter_sequences`, tabel referensi) → `schedules`, `schedule_completions` → `communication_events`, `quiz_attempts` → `purge_owned_children` (V-06) → backfill `profiles`. Cara menerapkan dan menguji: `supabase/README.md`.
+Urutan dalam 03C-1 (satu file per langkah, `supabase/migrations/20261219000100` … `000900`, ditambah `001000` dari 03C-1b): schema `private` → `profiles` + `handle_new_user` + `app_operators` → `child_profiles` (tanpa `birth_year`, V-23), `child_caregivers` (satu owner, V-01) + RPC → `kontak_pendamping` → konten (`card_categories`, `communication_cards`, `card_category_links`, `starter_sequences`, tabel referensi) → `schedules`, `schedule_completions` → `communication_events`, `quiz_attempts` → `purge_owned_children` (V-06) → backfill `profiles`. Cara menerapkan dan menguji: `supabase/README.md`.
 
 ## Perubahan aplikasi yang diperlukan (03C-4)
 
@@ -36,9 +37,21 @@ Urutan dalam 03C-1 (satu file per langkah, `supabase/migrations/20261219000100` 
 
 Desain UI tidak diubah selain alur membuat/memilih profil anak, yang perlu disetujui lebih dulu.
 
+### Aturan menulis data untuk 03C-4 (dari review 03C-1b)
+
+- **`schedules` dan `schedule_completions`: jangan memakai upsert yang menulis ulang kolom kunci.** Pakai `insert` untuk data baru dan `update` terpisah untuk perubahan.
+  - Alasan: hak UPDATE klien hanya pada kolom tertentu (`DATABASE_RLS_MATRIX.md` C03). `schedules` tidak boleh mengubah `id`, `child_id`, `created_by`. `schedule_completions` hanya boleh mengubah `status`.
+  - Upsert yang ikut menulis kolom lain akan ditolak dengan 42501. Ini disimpulkan dari daftar hak; perilaku upsert lewat klien Dart belum diuji di perangkat.
+- **Pengiriman ulang event (`communication_events`, juga `quiz_attempts`) memakai upsert dengan `ignoreDuplicates`** (ON CONFLICT DO NOTHING) dan `id` yang dibuat klien.
+  - Riwayat tidak punya hak UPDATE sama sekali, jadi upsert biasa (DO UPDATE) akan ditolak.
+  - Uji T-12-ulang membuktikan pola DO NOTHING tidak error dan tidak dobel. Yang diuji `communication_events`; `quiz_attempts` memakai pola hak yang sama.
+- **Jangan kirim `created_at`** pada riwayat dan skor kuis. Kolom itu diisi server; kirim `occurred_at` untuk waktu kejadian (termasuk data offline).
+- **`total_questions` wajib > 0.** Kode lama mengirim 0 (M-05) dan sekarang akan ditolak database.
+- **`service_role` tidak dipakai aplikasi.** Di database, peran ini tidak punya hak SELECT/INSERT/UPDATE/DELETE di tabel aplikasi (`DATABASE_DESIGN.md` V-32, `KNOWN_ISSUES.md` M-20).
+
 ## Rollback
 
-Project Singapore masih kosong. Project uji Mumbai berisi skema dan seed, tanpa data asli. Sebelum ada data asli, kesalahan skema diperbaiki dengan migration baru atau dengan membuat ulang project uji. Setelah ada data asli, setiap migration destruktif butuh ekspor data dan persetujuan eksplisit.
+Project Singapore masih kosong. Project uji Mumbai berisi skema (10 migration) dan seed, tanpa data asli. Sebelum ada data asli, kesalahan skema diperbaiki dengan migration baru atau dengan membuat ulang project uji. Setelah ada data asli, setiap migration destruktif butuh ekspor data dan persetujuan eksplisit.
 
 ## Yang dibutuhkan dari pemilik project
 

@@ -1,6 +1,6 @@
 # InkuSense — Desain Database (Tahap 03A)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). **Status: migration v1 di `supabase/migrations/` sudah diterapkan dan diuji di project uji Mumbai `kmjxxwxkfptksjvnqtjm`. Project Singapore (`xiuxpanpxzmzljlggmeh`) masih kosong**; penerapannya menunggu persetujuan (03C-2). Hasil uji ada di `DATABASE_RLS_MATRIX.md` bagian 6. Keputusan di bagian 12; validasi di bagian 13; desain kartu di bagian 14 (keputusan 14.6 sudah dijawab). Bagian 12–14 **mengalahkan** isi bagian sebelumnya bila bertentangan. Bila dokumen ini berbeda dengan migration, yang berlaku adalah migration.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). **Status: 10 migration v1 di `supabase/migrations/` (termasuk perbaikan review 03C-1b) sudah diterapkan dan diuji di project uji Mumbai `kmjxxwxkfptksjvnqtjm`. Project Singapore (`xiuxpanpxzmzljlggmeh`) masih kosong**; penerapannya menunggu persetujuan (03C-2). Hasil uji ada di `DATABASE_RLS_MATRIX.md` bagian 6. Keputusan di bagian 12; validasi di bagian 13; desain kartu di bagian 14 (keputusan 14.6 sudah dijawab). Bagian 12–14 **mengalahkan** isi bagian sebelumnya bila bertentangan. Bila dokumen ini berbeda dengan migration, yang berlaku adalah migration.
 
 Dokumen terkait: [DATABASE_ERD.md](DATABASE_ERD.md), [DATABASE_RLS_MATRIX.md](DATABASE_RLS_MATRIX.md), [DATABASE_IMPLEMENTATION_PLAN.md](DATABASE_IMPLEMENTATION_PLAN.md).
 
@@ -29,7 +29,7 @@ Diperiksa 2026-12-19 lewat koneksi read-only; rincian di `docs/sql/01_inspection
 | Item | Status |
 |---|---|
 | Project | `xiuxpanpxzmzljlggmeh`, Singapore, Nano, paket Free, tanpa backup |
-| Project uji | `kmjxxwxkfptksjvnqtjm` (Mumbai, bernama `inkusense`): hanya untuk menguji migration 03C-1 lewat MCP `supabase-inkusense-test`; tidak dipakai aplikasi. 2026-12-19: 9 migration dan seed diterapkan; uji skenario 165/165 lulus (Storage dan Edge Function belum diuji) |
+| Project uji | `kmjxxwxkfptksjvnqtjm` (Mumbai, bernama `inkusense`): hanya untuk menguji migration 03C-1 lewat MCP `supabase-inkusense-test`; tidak dipakai aplikasi. 2026-12-19: 10 migration dan seed diterapkan; uji skenario 176/176 lulus (Storage dan Edge Function belum diuji) |
 | Schema `public` | **Kosong**: 0 tabel, 0 view, 0 policy. Satu function bawaan Supabase (`rls_auto_enable`) |
 | Schema lain | Hanya schema bawaan Supabase; tidak ada tabel lama |
 | Trigger di `auth.users` | Tidak ada |
@@ -178,11 +178,11 @@ Sengaja **tanpa** usia/tahun lahir (V-23), diagnosis, atau foto (minimalkan data
 | text_content | text | not null, tidak kosong, ≤ 5000 |
 | sign_mode | text | null; `SIBI`/`BISINDO`; hanya bila kind = `sign` [USUL] |
 | occurred_at | timestamptz | not null default now() |
-| created_at | timestamptz | |
+| created_at | timestamptz | not null default now(); **diisi server**, klien tidak bisa mengirimnya (03C-1b, V-30) |
 
-Index `(child_id, occurred_at desc)`, `(recorded_by)`. Tidak ada update (riwayat tidak diubah). Tanpa batas 50.
+Index `(child_id, occurred_at desc)`, `(recorded_by)`. Tidak ada update (riwayat tidak diubah). Tanpa batas 50. Klien hanya boleh INSERT kolom `id`, `child_id`, `recorded_by`, `kind`, `text_content`, `sign_mode`, `occurred_at`.
 
-**`quiz_attempts`**: id; child_id not null FK cascade; recorded_by (sda); score smallint not null check 0–100; total_questions smallint not null check ≥ 0 (kode sekarang mengirim 0; perketat setelah diperbaiki); occurred_at; created_at. Index `(child_id, occurred_at desc)`.
+**`quiz_attempts`**: id; child_id not null FK cascade; recorded_by (sda); score smallint not null check 0–100; total_questions smallint not null check **> 0** (03C-1b, V-31; kode lama mengirim 0, jadi harus diperbaiki di 03C-4, M-05); occurred_at; created_at diisi server (klien hanya boleh INSERT `id`, `child_id`, `recorded_by`, `score`, `total_questions`, `occurred_at`). Index `(child_id, occurred_at desc)`.
 
 ### 6.3 Konten
 
@@ -238,7 +238,7 @@ Index `(owner_child_id, sort_order)`. Kolom `category_id` dari 03A **dihapus**, 
 
 Index `(child_id, start_date)`. Urutan aktivitas dalam sehari = `time_of_day`. Trigger memeriksa: `timezone` harus nama zona IANA; `card_id` harus kartu global atau kartu pribadi anak yang sama, dan bukan kartu `starter`.
 
-**`schedule_completions`**: schedule_id FK cascade; occurrence_date date; status text check in (`done`, `skipped`); recorded_by FK set null; recorded_at timestamptz default now(). PK `(schedule_id, occurrence_date)`. Menggantikan `hiddenDates` ("Selesai untuk hari ini" = `done`). `recorded_by` dan `recorded_at` diisi trigger dari pengguna yang terakhir mengubah status; klien tidak bisa mengirimnya.
+**`schedule_completions`**: schedule_id FK cascade; occurrence_date date; status text check in (`done`, `skipped`); recorded_by FK set null; recorded_at timestamptz default now(). PK `(schedule_id, occurrence_date)`. Menggantikan `hiddenDates` ("Selesai untuk hari ini" = `done`). `recorded_by` dan `recorded_at` diisi trigger dari pengguna yang terakhir mengubah status; klien tidak bisa mengirimnya. Trigger hanya berjalan saat INSERT dan UPDATE kolom `status` (03C-1b, V-29), jadi penghapusan akun pencatat hanya mengosongkan `recorded_by` dan tidak mengubah `recorded_at`.
 
 **Tetap lokal di perangkat:** nada dering, jenis nada, path rekaman/musik, URI, dan ID alarm Android. Aplikasi menyimpan pemetaan `schedule_id` → ID alarm secara lokal; ini juga memperbaiki H-03.
 
@@ -280,7 +280,7 @@ Fungsi pembantu RLS ada di `DATABASE_RLS_MATRIX.md`.
 | `protect_child_owner` | trigger di `child_caregivers`, SECURITY DEFINER | Tolak hapus/turunkan `owner` selama anaknya masih ada (juga dari SQL Editor) |
 | `purge_owned_children` | trigger `before delete` di `auth.users`, SECURITY DEFINER | Tolak bila akun owner anak yang masih punya pendamping lain; selain itu hapus anak milik akun ini |
 | `check_card_category_link`, `check_starter_sequence`, `check_schedule` | trigger validasi (hak pemanggil) | Kartu pembuka tidak masuk kategori; susunan pembuka hanya kartu starter global; zona waktu dan kartu jadwal valid |
-| `stamp_schedule_completion` | trigger | Isi `recorded_by`/`recorded_at` status jadwal |
+| `stamp_schedule_completion` | trigger `before insert or update of status` | Isi `recorded_by`/`recorded_at` status jadwal |
 
 Semua fungsi ada di schema `private`, kecuali RPC `create_child_profile` di `public`. Fungsi pembantu RLS: `DATABASE_RLS_MATRIX.md` bagian 3.
 
@@ -442,6 +442,17 @@ Status: **KOREKSI** = desain diubah oleh catatan ini · **KEPUTUSAN** = perlu ja
 ### 13.7 Asumsi dari 03A — status setelah inspeksi
 
 **Terbukti** (2026-12-19): `public` kosong; tidak ada function/trigger/policy/bucket sisa; tidak ada trigger di `auth.users`; tidak ada tabel lama di schema lain; provider Auth dan paket dicatat di bagian 2.
+
+### 13.8 Koreksi setelah review independen (Tahap 03C-1b)
+
+Review independen mereproduksi uji 165/165, tetapi menemukan celah di bawah. Perbaikannya dibuat sebagai migration baru `20261219001000_integrity_fixes.sql`; migration 01–09 tidak diedit.
+
+| ID | Status | Temuan | Perbaikan |
+|---|---|---|---|
+| V-29 | KOREKSI | Trigger `schedule_completions_stamp` berjalan pada setiap UPDATE. Saat akun pencatat dihapus, FK `on delete set null` ikut memicunya, sehingga `recorded_at` berganti menjadi waktu penghapusan | Trigger menjadi `before insert or update of status`. Uji T-11 |
+| V-30 | KOREKSI | `communication_events` dan `quiz_attempts` memberi INSERT tingkat tabel, sehingga klien dapat mengirim `created_at` palsu | INSERT per kolom tanpa `created_at`. Uji T-12 dan C00 |
+| V-31 | KOREKSI | `quiz_attempts.total_questions` boleh 0 | Check `total_questions > 0`. Uji T-13 |
+| V-32 | CATATAN | `service_role` hanya punya TRUNCATE, REFERENCES, TRIGGER, MAINTAIN di 16 tabel (tanpa SELECT/INSERT/UPDATE/DELETE), tanpa akses schema `private`, dan tidak bisa menjalankan RPC. Perannya BYPASSRLS | Tidak diubah. Hapus akun lewat `auth.admin.deleteUser` diperkirakan tidak butuh hak tabel, karena trigger `purge_owned_children` (SECURITY DEFINER) dan aksi FK berjalan dengan hak pemilik tabel; dibuktikan di 03C-5. Bila Edge Function 03C-5 perlu membaca tabel, berikan hak seperlunya lewat migration baru (`KNOWN_ISSUES.md` M-20) |
 
 ## 14. Desain kartu dari mockup
 

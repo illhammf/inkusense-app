@@ -1,6 +1,6 @@
 # InkuSense — Known Issues
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). Berstatus **OPEN** kecuali disebut lain. Nomor baris merujuk kode saat audit Tahap 00.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). Berstatus **OPEN** kecuali disebut lain. Nomor baris merujuk kode saat audit Tahap 00.
 
 **Keyakinan:**
 - **Terbukti** = terlihat langsung di source/konfigurasi/output tool (belum tentu direproduksi di perangkat).
@@ -36,6 +36,12 @@ Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). Berstatus **OPEN** kecua
     - bersih: 0001 (FK tanpa index), 0003 (`auth.uid()` per baris), 0007, 0008, 0002/0010 (view), 0011 (`search_path`), 0013 (RLS mati), 0014 (extension di `public`), 0015 (`user_metadata` di policy), 0017;
     - ditemukan: 0028/0029 (function SECURITY DEFINER yang bisa dijalankan) untuk `public.create_child_profile` (disengaja, lihat I-05) dan `public.rls_auto_enable` (bawaan Supabase, I-05).
   - Security Advisor resmi dan daftar schema yang diekspos belum dicek: M-19.
+- **Perkembangan 2026-12-19 (03C-1b):** review independen menemukan tiga celah integritas. Ketiganya diperbaiki lewat migration ke-10 (`DATABASE_DESIGN.md` 13.8):
+  - `recorded_at` status jadwal berubah saat akun pencatat dihapus;
+  - `created_at` riwayat dan skor kuis bisa dikirim klien;
+  - `total_questions` boleh 0.
+
+  Uji baru gagal sebelum perbaikan (172/176) dan lulus sesudahnya. Project uji kini 10 migration, 176/176 lulus.
 
 ### H-02 — "Berhasil disimpan" tampil walaupun tidak tersimpan
 - **Lokasi:** `lib/services/riwayat_service.dart:71, 139-142`; pemanggil: `ekspresiku_screen.dart` (`_onSimpan`), `captionku_screen.dart` (`_onSimpan`), `result_screen.dart:123-132`
@@ -90,7 +96,7 @@ Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). Berstatus **OPEN** kecua
 | M-02 | "Hari Ini Saja" tidak dipersistenkan | `jadwalku_screen.dart:763-781` | Jadwal muncul lagi setelah layar dibuka ulang (`saveSchedules` tidak dipanggil) | Terbukti |
 | M-03 | Riwayat dibatasi 50 per fitur, sisanya dihapus permanen | `riwayat_service.dart:197-221` | Kehilangan data; bertentangan dengan kebutuhan penelitian | Terbukti |
 | M-04 | Error ditelan; satu tabel gagal mengosongkan seluruh riwayat | `riwayat_service.dart` (`getAllRiwayat`), `profile_service.dart` | Error tampak sebagai "belum ada data" | Terbukti |
-| M-05 | Riwayat kuis: `total_questions = 0`, skor diambil dengan regex dari teks UI | `riwayat_service.dart` (`case 'IngatKu'`) | Data tidak valid untuk analisis | Terbukti |
+| M-05 | Riwayat kuis: `total_questions = 0`, skor diambil dengan regex dari teks UI | `riwayat_service.dart` (`case 'IngatKu'`) | Data tidak valid untuk analisis. Sejak 03C-1b database menolak `total_questions = 0`, jadi wajib diperbaiki saat 03C-4 | Terbukti |
 | M-06 | Data lokal tidak dipisah per akun dan tidak dibersihkan saat logout | `jadwal_service.dart`, cache lain | Jadwal anak A terlihat akun B. Belum dikerjakan di Tahap 02: data lokal sengaja tidak dihapus saat logout agar tidak ada jadwal hilang | Terbukti |
 | M-07 | Aturan tamu tidak konsisten | `jadwalku_screen.dart` (jadwal massal tanpa cek), `isyaratku_provider.dart:322` (tulis langsung, melewati cek tamu & batas) | Perilaku berbeda antar fitur | Terbukti |
 | M-08 | Alur auth belum lengkap — SEBAGIAN | `auth_service.dart`, layar auth | Listener session dan pesan error ramah sudah ada (Tahap 02). Belum ada reset password dan deep link verifikasi; Google Sign-In & tamu **NEEDS USER ACTION** | Terbukti (kode); konfigurasi UNKNOWN |
@@ -103,7 +109,8 @@ Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). Berstatus **OPEN** kecua
 | M-16 | Transkripsi CaptionKu dapat memuat ucapan orang lain dan disimpan ke akun; kebijakan privasi belum menyebutnya | `captionku_screen.dart`, `privacy_policy_screen.dart` | Privasi pihak ketiga | Terbukti (alur) |
 | M-17 | Site URL Supabase masih `http://localhost:3000` dan Redirect URLs kosong, padahal Confirm email aktif | dashboard Auth | Tautan verifikasi email gagal dibuka di HP (akun tetap terverifikasi). **NEEDS USER ACTION** bersama deep link (M-08) | Terbukti (dashboard) |
 | M-18 | Koneksi MCP read-only untuk AI memakai role yang melewati RLS | konfigurasi Claude Code | Dapat membaca semua data, termasuk data anak di masa depan. Saat ini database kosong. **Diputuskan 2026-12-19:** koneksi ke Singapore dilepas sebelum ada data asli (keputusan 20). **NEEDS USER ACTION** saat itu tiba | Terbukti (Q24, cek sesi) |
-| M-19 | Security Advisor resmi dan daftar schema yang diekspos di project uji belum dicek | dashboard project uji `kmjxxwxkfptksjvnqtjm` | `get_advisors` tidak tersedia di MCP uji, dan pengaturan schema Data API tidak terbaca lewat SQL. Pemeriksaan pengganti lewat SQL bersih (H-01). Perlu dicek di dashboard: Security Advisor, dan schema `private` **tidak** ada di daftar schema yang diekspos. **NEEDS USER ACTION** | Dugaan (belum dicek) |
+| M-19 | Security Advisor resmi dan daftar schema yang diekspos di project uji belum dicek | dashboard project uji `kmjxxwxkfptksjvnqtjm` | `get_advisors` tidak tersedia di MCP uji, dan pengaturan schema Data API tidak terbaca lewat SQL. Pemeriksaan pengganti lewat SQL bersih (H-01). Perlu dicek di dashboard: Security Advisor, dan schema `private` **tidak** ada di daftar schema yang diekspos. Sejak 03C-1b ada alternatif: `supabase db advisors --remote=<ref> --type security --level info` (CLI 3.7.0, perlu `supabase login`; belum dijalankan). **NEEDS USER ACTION** | Dugaan (belum dicek) |
+| M-20 | `service_role` hanya punya TRUNCATE, REFERENCES, TRIGGER, MAINTAIN di 16 tabel aplikasi. Tidak ada SELECT/INSERT/UPDATE/DELETE, tidak ada USAGE schema `private`, tidak bisa menjalankan RPC, dan tidak punya hak pada 3 sequence | project uji (terbukti 2026-12-19); Singapore diperkirakan sama setelah 03C-2 | Penyebab: hak bawaan tabel baru di project ini (sama dengan temuan Q11) dan migration tidak memberi hak ke `service_role`. Edge Function 03C-5 yang memakai `service_role` akan ditolak (42501) bila membaca/menulis tabel; `auth.admin.deleteUser` diperkirakan tetap jalan lewat trigger. TRUNCATE untuk `service_role` tidak diperlukan. Putuskan di 03C-5: beri hak seperlunya, dan pertimbangkan mencabut TRUNCATE/TRIGGER/REFERENCES/MAINTAIN lewat migration baru | Terbukti (hak); dampak ke Edge Function: Dugaan |
 | M-11 | Aksesibilitas minim | seluruh UI | Hanya sedikit `Semantics`/`tooltip`; belum diuji TalkBack/ukuran font | Dugaan (perlu audit khusus) |
 
 ## LOW
@@ -119,7 +126,7 @@ Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). Berstatus **OPEN** kecua
 | L-09 | Password di-`trim()` sebelum dikirim (perilaku lama, dipertahankan agar akun yang ada tetap bisa masuk) | layar login, register, keamanan |
 | L-08 | Heap dump `*.hprof` (± 1,4 GB) tidak di-ignore Git bila Gradle kehabisan memori | `.gitignore` |
 | L-07 | 57 info `deprecated_member_use` (51 `withOpacity`, 4 opsi STT, `anonKey`, `ringStream`) | `flutter analyze` |
-| L-10 | Versi migration di project uji adalah waktu penerapan (`20261219032932` …), bukan nama file (`20261219000100` …), karena diterapkan lewat MCP `apply_migration`. Project Singapore nanti hanya lewat Supabase CLI agar versinya sama dengan nama file. Bila CLI dipakai di project uji, riwayatnya diselaraskan dulu (`supabase/README.md`) | project uji |
+| L-10 | Versi migration di project uji adalah waktu penerapan (`20261219032932` … `20261219083154`), bukan nama file (`20261219000100` … `20261219001000`), karena diterapkan lewat MCP `apply_migration`. Project Singapore nanti hanya lewat Supabase CLI agar versinya sama dengan nama file. Bila CLI dipakai di project uji, riwayatnya diselaraskan dulu (`supabase/README.md`) | project uji |
 
 ## INFORMATIONAL
 

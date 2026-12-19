@@ -1,0 +1,8 @@
+# Status lokal Supabase CLI (project ref, versi layanan, URL pooler). Dibuat ulang oleh CLI.
+.temp/
+.branches/
+# Rahasia lokal: jangan pernah di-commit.
+.env
+.env.*
+functions/.env
+signing_keys.json

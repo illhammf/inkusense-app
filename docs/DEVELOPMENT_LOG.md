@@ -296,3 +296,115 @@ Project Singapore, kode aplikasi, dan `.env` tidak disentuh. Tidak ada staging, 
 
 ### Berikutnya
 Pemilik project mengecek Security Advisor dan daftar schema yang diekspos di dashboard project uji (M-19). 03C-2 (Singapore, lewat Supabase CLI) baru dimulai setelah ada instruksi.
+
+## 2026-12-19 — Tahap 03C-1b: perbaikan setelah review independen
+
+### Temuan review
+Review independen mereproduksi 165/165, tetapi menemukan tiga celah.
+1. **Trigger `schedule_completions_stamp`** berjalan pada setiap UPDATE. Saat akun pencatat dihapus, FK `ON DELETE SET NULL` ikut memicunya, sehingga `recorded_at` berubah menjadi waktu penghapusan.
+2. **Kolom `created_at`** di `communication_events` dan `quiz_attempts` bisa diisi klien, karena `authenticated` punya INSERT tingkat tabel.
+3. **`quiz_attempts.total_questions`** boleh 0.
+
+### Perbaikan: migration baru `20261219001000_integrity_fixes.sql`
+Sembilan migration lama tidak diedit.
+- Trigger stempel dibuat ulang sebagai `before insert or update of status`.
+- INSERT tingkat tabel dicabut dari `authenticated`, diganti INSERT per kolom tanpa `created_at`:
+  - `communication_events`: `id, child_id, recorded_by, kind, text_content, sign_mode, occurred_at`;
+  - `quiz_attempts`: `id, child_id, recorded_by, score, total_questions, occurred_at`.
+- Check `total_questions > 0`.
+
+Desain: V-29–V-31 (`DATABASE_DESIGN.md` 13.8).
+
+### Uji baru (TDD)
+**Uji yang ditambahkan**
+- **`rls_scenarios.sql`:**
+  - T-11 (3 pemeriksaan): `recorded_at` lama tetap setelah akun editor dihapus, `recorded_by` menjadi null, dan perubahan status tetap memberi stempel baru.
+  - T-12 (6): `created_at` ditolak; kolom yang diizinkan tetap bisa dikirim; kirim ulang `on conflict (id) do nothing` aman.
+  - T-13 (2): 0 soal ditolak, 1 soal diterima.
+  - Total menjadi 176 pemeriksaan, plus 2 BELUM DIUJI.
+- **`post_migration_checks.sql`:** aturan C00 baru, "kolom stempel server dapat diisi klien".
+
+**RED: uji baru dijalankan pada database tanpa perbaikan**
+- Dijalankan dalam transaksi yang dibatalkan.
+- Hasil: 172/176. Yang gagal tepat empat:
+
+  | Uji | Hasil yang didapat |
+  |---|---|
+  | T-12a | `ok:1` |
+  | T-12b | `ok:1` |
+  | T-13 | `ok:1` |
+  | T-11 | `ok:2/0/2`, artinya `recorded_at` berubah |
+
+- Semua kontrol lulus.
+- C00 melaporkan INSERT `created_at` di kedua tabel.
+
+**GREEN: uji kering dalam satu transaksi, ROLLBACK**
+- Isinya: migration ke-10, seed dua kali, `rls_scenarios.sql`, dan semua pemeriksaan.
+- Hasil:
+  - 176/176;
+  - T-12a/b ditolak dengan `permission denied`, T-13 ditolak oleh `quiz_attempts_total_questions_check`;
+  - C00 kosong, C08 0;
+  - snapshot seed sama di ketiga titik.
+- Setelah rollback, trigger, constraint, dan hak lama kembali seperti semula. Migration tetap 9.
+
+### Penerapan ke project uji Mumbai
+- Lewat MCP `apply_migration`. Versi `20261219083154` (`integrity_fixes`); kini ada 10 migration.
+- Uji ulang:
+  - seed sekali lagi, snapshot tetap;
+  - `rls_scenarios.sql` 176/176, 2 BELUM DIUJI (12 Storage, 14-edge Edge Function);
+  - S01–S04 dan C01, C02, C04–C06 sama dengan uji kering; C00 kosong; C08 0.
+- Schema bantu `zz_dry_run` dihapus dan dicek ulang. Tidak ada timeout.
+- **Pengamatan akun:**
+  - Saat gerbang awal ada 1 akun auth: bukan akun uji, bukan tamu, dengan baris `profiles`, tanpa anak atau data. Akun itu tidak disentuh dan emailnya tidak dibaca.
+  - Pada pemeriksaan berikutnya jumlah akun 0.
+  - Uji saya hanya menghapus akun palsu miliknya sendiri berdasarkan ID, di dalam transaksi yang dibatalkan. Akun tadi kemungkinan dihapus oleh pemilik project atau reviewer.
+- **Efek samping yang dicatat, tidak diubah:** `schedules.updated_at` ikut berubah saat `created_by` menjadi null karena akun dihapus (trigger umum `set_updated_at`). Dinilai wajar.
+
+### Hak `service_role` (diperiksa di project uji)
+- Role: `rolbypassrls` = true, bukan superuser, tidak bisa login.
+- Hak di ke-16 tabel hanya `TRUNCATE, REFERENCES, TRIGGER, MAINTAIN`; tidak ada SELECT, INSERT, UPDATE, atau DELETE.
+- Tidak punya USAGE di schema `private`, EXECUTE `create_child_profile`, atau hak pada 3 sequence.
+- Artinya Edge Function yang memakai service_role kelak belum bisa membaca atau menulis tabel. Diputuskan di 03C-5 (`KNOWN_ISSUES.md` M-20).
+
+### Catatan untuk 03C-4
+Ditulis di `DATABASE_IMPLEMENTATION_PLAN.md`, bagian "Aturan menulis data untuk 03C-4":
+- `schedules` dan `schedule_completions` tidak boleh memakai upsert yang mengubah kolom kunci. Pakai insert dan update terpisah.
+- Kirim ulang event memakai `ignoreDuplicates`.
+- Jangan mengirim `created_at`.
+- `total_questions` harus > 0 (M-05).
+
+### Persiapan 03C-2 (tidak dijalankan ke Singapore)
+**Instalasi CLI**
+- Supabase CLI 3.7.0 dipasang di `~/.local/bin/supabase` milik `ilhamfirmansyah`, dari rilis GitHub resmi.
+- sha256 cocok dengan `checksums.txt` rilis.
+
+**File baru**
+- `supabase/config.jsonc` dari `supabase init`; hanya `project_id` diubah menjadi `inkusense`.
+  - `config validate`: valid, 0 error.
+  - Isinya hanya rujukan `env(...)`, tanpa rahasia.
+- `supabase/.gitignore` baru mengabaikan `.temp/`, `.branches/`, `.env*`, `functions/.env`, dan `signing_keys.json`.
+  - Sebelumnya `.temp` hanya kebetulan terabaikan oleh pola `*.temp` di `.gitignore` root.
+
+**Temuan penting dari `--help`**
+- `db push`, `migration list`, `db query`, dan `db advisors` secara bawaan menarget database lokal, jadi wajib `--remote=<ref>`.
+- `seed` hanya punya `buckets`; seed SQL dijalankan lewat `db push --include-seed`.
+- `--yes` hanya diterima dari flag atau shell.
+- `config push` akan mengirim pengaturan lokal seperti `site_url` 127.0.0.1, jadi dilarang.
+- Dokumentasi Supabase memperingatkan agar `--include-seed` tidak dipakai untuk data contoh di produksi.
+- Perilaku `db query -f` untuk banyak query belum diverifikasi.
+
+**README dan batasan**
+- Perintah persis untuk login, link, gerbang, dry run, push, seed, verifikasi, dan logout ditulis di `supabase/README.md`.
+- Login, link, push, dan config push **tidak** dijalankan.
+- Semua perintah `--help` dan `config validate` dijalankan dengan HOME sementara di luar repository.
+
+### File
+- **Baru:** `supabase/migrations/20261219001000_integrity_fixes.sql`, `supabase/config.jsonc`, `supabase/.gitignore`.
+- **Diubah:** `supabase/verification/rls_scenarios.sql`, `supabase/verification/post_migration_checks.sql`, `supabase/README.md`.
+- **Dokumen:** `DATABASE_DESIGN.md` (13.8), `DATABASE_RLS_MATRIX.md` (6.3), `DATABASE_IMPLEMENTATION_PLAN.md`, `DATABASE_SEED_PLAN.md`, roadmap, known issues (M-20 baru), dan log ini.
+
+Project Singapore, kode aplikasi, dan `.env` tidak disentuh. Tidak ada staging, commit, atau push.
+
+### Berikutnya
+- 03C-2 (Singapore lewat CLI) menunggu instruksi.
+- Pemilik project tetap perlu mengecek Security Advisor di dashboard project uji (M-19), atau memakai `supabase db advisors` setelah login.

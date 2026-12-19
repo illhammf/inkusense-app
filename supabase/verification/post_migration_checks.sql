@@ -66,6 +66,12 @@ where has_schema_privilege('anon', 'private', 'USAGE')
    or exists (select 1 from pg_namespace n, aclexplode(n.nspacl) a
               where n.nspname = 'private' and a.grantee = 0)
 union all
+select 'kolom stempel server dapat diisi klien', k.tbl || '.' || k.col, p.priv
+from (values ('communication_events', 'created_at'), ('quiz_attempts', 'created_at'),
+             ('schedule_completions', 'recorded_at'), ('schedule_completions', 'recorded_by')) k(tbl, col)
+cross join (values ('INSERT'), ('UPDATE')) p(priv)
+where has_column_privilege('authenticated', format('public.%I', k.tbl), k.col, p.priv)
+union all
 select 'sequence dapat dipakai anon/authenticated', c.relname, pg_get_userbyid(a.grantee) || ': ' || a.privilege_type
 from pg_class c
 join pg_namespace n on n.oid = c.relnamespace

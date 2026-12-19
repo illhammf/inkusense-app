@@ -1,6 +1,6 @@
 # InkuSense — Rencana Seed Kartu Komunikasi (dari mockup)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03C-1 lanjutan). **Ditulis sebagai `supabase/seed.sql` dan sudah diterapkan di project uji Mumbai `kmjxxwxkfptksjvnqtjm`** (bagian 6). Project Singapore belum. Tanpa gambar.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). **Ditulis sebagai `supabase/seed.sql` dan sudah diterapkan di project uji Mumbai `kmjxxwxkfptksjvnqtjm`** (bagian 6). Project Singapore belum. Tanpa gambar.
 
 Sumber: `docs/tampilan_rancangan/` (4 layar). Struktur tabel: `DATABASE_DESIGN.md` bagian 6.3 dan 14.
 
@@ -116,12 +116,21 @@ Mockup hanya menampilkan ungkapan di tab Perasaan. Kategori lain dapat diberi un
 ## 6. Status dan langkah berikutnya
 
 1. `supabase/seed.sql` ditulis dan diterapkan di project uji 2026-12-19. Hasilnya di bagian 6.1.
-2. Penerapan ke project utama tetap di 03C-3, setelah migration disetujui.
+2. Penerapan ke project utama: setelah migration 03C-2 disetujui, lewat Supabase CLI (`db push --include-seed`, dengan dry-run dulu) atau SQL Editor sebagai cadangan. Perintah persisnya ada di `supabase/README.md` (Persiapan 03C-2, langkah 6).
+   - Dokumentasi Supabase melarang `--include-seed` di database produksi untuk data contoh/uji.
+   - Seed ini berbeda: isinya konten global aplikasi tanpa data pengguna, dan idempoten.
+   - Keputusan memakai cara mana tetap milik pemilik project.
 3. Gambar berlisensi untuk 30 kartu kata, 3 pembuka, dan 3 ungkapan belum ada. Mockup bukan sumber gambar.
 
 ### 6.1 Hasil di project uji (2026-12-19)
 
 Seed dijalankan dua kali di uji kering (satu transaksi, dibatalkan), lalu dua kali lagi setelah migration diterapkan.
+
+Di Tahap 03C-1b (migration ke-10), seed dijalankan lagi:
+- dua kali di uji kering;
+- sekali di project uji setelah migration diterapkan.
+
+Snapshot isinya tetap 3 / 36 / 39 / 4 dengan md5 isi yang sama di setiap putaran. Migration ke-10 tidak menyentuh tabel konten.
 
 - **Jumlah setiap kali:** 3 kategori, 36 kartu (3 pembuka, 30 kata, 3 ungkapan), 39 tautan kategori, 4 susunan pembuka. 36 label global unik.
 - **Tidak ada data ganda:** md5 isi `card_categories`, `communication_cards` (termasuk ID), `card_category_links`, dan `starter_sequences` sama persis sebelum dan sesudah seed kedua. Label ganda: 0.

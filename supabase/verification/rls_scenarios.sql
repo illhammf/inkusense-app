@@ -44,6 +44,9 @@ declare
   i int;
   v_ok int;
   a_kids uuid[] := '{}';
+  t_lama timestamptz := '2026-01-02 08:00:00+07';
+  ev_id uuid := gen_random_uuid();
+  qa_id uuid := gen_random_uuid();
   v_bad text[];
   v_report text;
   v_pass int;
@@ -729,6 +732,52 @@ begin
     'msg:Batas 10 profil anak');
 
   -- -------------------------------------------------------------------------
+  -- Aturan data tambahan 03C-1b (migration 20261219001000_integrity_fixes).
+  -- Memakai anak kedua A (a_kids[1]) agar jumlah data X di skenario 14 tetap.
+  -- -------------------------------------------------------------------------
+  -- created_at riwayat diisi server; kolom lain yang dibutuhkan klien tetap boleh.
+  perform pg_temp.expect('T-12a', 'Klien mengirim created_at pada riwayat komunikasi',
+    pg_temp.try_sql('authenticated', c_a, format(
+      $q$insert into public.communication_events (child_id, kind, text_content, created_at) values (%L, 'tts_text', 'waktu palsu', '2020-01-01')$q$, a_kids[1])), 'err:42501');
+  perform pg_temp.expect('T-12b', 'Klien mengirim created_at pada skor IngatKu',
+    pg_temp.try_sql('authenticated', c_a, format(
+      $q$insert into public.quiz_attempts (child_id, score, total_questions, created_at) values (%L, 50, 4, '2020-01-01')$q$, a_kids[1])), 'err:42501');
+  perform pg_temp.expect('T-12-kontrol-a', 'Riwayat komunikasi: id, child_id, recorded_by, occurred_at tetap boleh dikirim',
+    pg_temp.try_sql('authenticated', c_a, format(
+      $q$insert into public.communication_events (id, child_id, recorded_by, kind, text_content, sign_mode, occurred_at) values (%L, %L, %L, 'sign', 'makan', 'BISINDO', now() - interval '1 day')$q$, ev_id, a_kids[1], u_a)), 'ok:1');
+  perform pg_temp.expect('T-12-kontrol-b', 'Skor IngatKu: id, child_id, recorded_by, occurred_at tetap boleh dikirim',
+    pg_temp.try_sql('authenticated', c_a, format(
+      $q$insert into public.quiz_attempts (id, child_id, recorded_by, score, total_questions, occurred_at) values (%L, %L, %L, 75, 4, now() - interval '1 day')$q$, qa_id, a_kids[1], u_a)), 'ok:1');
+  perform pg_temp.expect('T-12-kontrol-c', 'created_at diisi server; occurred_at kiriman klien tetap',
+    pg_temp.try_sql('authenticated', c_a, format(
+      $q$select ((select created_at = now() and occurred_at < created_at from public.communication_events where id = %L)
+             and (select created_at = now() and occurred_at < created_at from public.quiz_attempts where id = %L))::text$q$, ev_id, qa_id)), 'ok:true');
+  -- Kirim ulang event yang sama, seperti upsert ignoreDuplicates (ON CONFLICT DO NOTHING).
+  perform pg_temp.expect('T-12-ulang', 'Kirim ulang event yang sama: tidak error dan tidak dobel (baru/total)',
+    pg_temp.try_sql('authenticated', c_a, format(
+      $q$with ins as (insert into public.communication_events (id, child_id, kind, text_content, sign_mode) values (%1$L, %2$L, 'sign', 'makan', 'BISINDO') on conflict (id) do nothing returning 1)
+         select (select count(*) from ins) || '/' || (select count(*) from public.communication_events where id = %1$L)$q$, ev_id, a_kids[1])), 'ok:0/1');
+
+  perform pg_temp.expect('T-13', 'Skor IngatKu dengan total_questions 0 ditolak',
+    pg_temp.try_sql('authenticated', c_a, format(
+      'insert into public.quiz_attempts (child_id, score, total_questions) values (%L, 0, 0)', a_kids[1])), 'err:23514');
+  perform pg_temp.expect('T-13-kontrol', 'Skor IngatKu dengan total_questions 1 diterima',
+    pg_temp.try_sql('authenticated', c_a, format(
+      'insert into public.quiz_attempts (child_id, score, total_questions) values (%L, 100, 1)', a_kids[1])), 'ok:1');
+
+  -- T-11 (persiapan): status jadwal X yang dicatat D diberi recorded_at lama.
+  -- Trigger stempel dimatikan sebentar agar UPDATE persiapan ini tidak ikut
+  -- memicunya. Perubahan ini dibatalkan bersama seluruh transaksi uji.
+  execute 'alter table public.schedule_completions disable trigger schedule_completions_stamp';
+  update public.schedule_completions set recorded_at = t_lama
+   where schedule_id = sched_x and recorded_by = u_d;
+  execute 'alter table public.schedule_completions enable trigger schedule_completions_stamp';
+  perform pg_temp.expect('T-11-kontrol', 'Persiapan: dua status jadwal X dari D memakai recorded_at lama',
+    pg_temp.try_sql(v_admin, null, format(
+      'select count(*) from public.schedule_completions where schedule_id = %L and recorded_by = %L and recorded_at = %L',
+      sched_x, u_d, t_lama)), 'ok:2');
+
+  -- -------------------------------------------------------------------------
   -- Skenario 14: hapus akun (bagian database/dashboard). Bagian Edge Function
   -- BELUM DIUJI (Edge Function delete-account belum dibuat, 03C-5).
   -- -------------------------------------------------------------------------
@@ -763,6 +812,16 @@ begin
                (select count(*) from public.communication_events where child_id = %1$L and recorded_by is null) || '/' ||
                (select count(*) from public.communication_events where child_id = %1$L)$q$, x)),
     'ok:1/1/2');
+  -- FK ON DELETE SET NULL tidak boleh mengubah waktu pencatatan.
+  perform pg_temp.expect('T-11', 'Setelah akun D dihapus: status jadwal (recorded_by null / recorded_at tetap lama / total)',
+    pg_temp.try_sql(v_admin, null, format(
+      $q$select count(*) filter (where recorded_by is null) || '/' || count(*) filter (where recorded_at = %2$L) || '/' || count(*)
+         from public.schedule_completions where schedule_id = %1$L$q$, sched_x, t_lama)),
+    'ok:2/2/2');
+  perform pg_temp.expect('T-11-ubah', 'A mengubah status hari ini: recorded_by menjadi A dan recorded_at diperbarui',
+    pg_temp.try_sql('authenticated', c_a, format(
+      $q$with u as (update public.schedule_completions set status = 'done' where schedule_id = %L and occurrence_date = current_date returning (recorded_by = %L and recorded_at = now()) as ok) select string_agg(ok::text, ',') from u$q$, sched_x, u_a)),
+    'ok:true');
 
   perform pg_temp.expect('07-kontrol-d', 'C (viewer) keluar sendiri dari X',
     pg_temp.try_sql('authenticated', c_c, format(

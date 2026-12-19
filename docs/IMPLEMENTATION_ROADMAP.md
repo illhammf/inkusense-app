@@ -7,7 +7,7 @@ Terakhir diperbarui: 2026-12-19. Status: NOT STARTED, IN PROGRESS, BLOCKED, COMP
 | 00 | Audit & dokumentasi | P0 | — | COMPLETED |
 | 01 | Konfigurasi backend termuat | P0 | project Supabase (dari pemilik proyek) untuk verifikasi login | BLOCKED (kode selesai) |
 | 02 | Keamanan & sesi autentikasi | P0 | 01; dashboard Supabase untuk verifikasi | BLOCKED (kode selesai) |
-| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | IN PROGRESS (03C-1 selesai di project uji Mumbai: uji 165/165 lulus; 03C-2 ke project Singapore menunggu persetujuan) |
+| 03 | Skema database & RLS | P0 | 01 + akses dashboard Supabase | IN PROGRESS (03C-1 dan 03C-1b selesai di project uji Mumbai: uji 176/176 lulus; CLI siap; 03C-2 ke project Singapore menunggu persetujuan) |
 | 04 | Baseline test | P1 | — | NOT STARTED |
 | 05 | Stabilisasi bug jadwal & riwayat | P1 | 04; 03 untuk riwayat | NOT STARTED |
 | 06 | Papan komunikasi visual 3×3 | P1 | 04 | NOT STARTED |
@@ -55,10 +55,13 @@ Catatan 2026-12-10: nomor 02 dan 03 ditukar mengikuti urutan pemilik proyek (aut
 - [x] Migration v1, seed, dan uji RLS ditulis di `supabase/` (2026-12-19).
 - [x] Migration dan seed diterapkan dan diuji di database uji `kmjxxwxkfptksjvnqtjm` (2026-12-19): uji kering dalam satu transaksi yang dibatalkan, lalu penerapan lewat MCP `apply_migration`.
 - [x] Di project uji: RLS aktif di 16 tabel; skenario 1–11, 13–20 membuktikan akun tidak bisa membaca/mengubah data satu sama lain (165/165 lulus).
+- [x] 03C-1b: tiga celah dari review diperbaiki lewat migration ke-10; uji baru gagal tanpa perbaikan dan lulus dengan perbaikan (176/176) (2026-12-19).
+- [x] Supabase CLI 3.7.0, `supabase/config.jsonc`, dan `supabase/.gitignore` disiapkan; perintah 03C-2 ditulis di `supabase/README.md` (belum dijalankan).
 - [ ] Migration dan seed diterapkan ke project Singapore `xiuxpanpxzmzljlggmeh` (03C-2), hanya lewat Supabase CLI dan setelah disetujui.
 - [ ] Storage `child-media` diuji (skenario 12, v2): BELUM DIUJI.
 - [ ] Hapus akun transaksional di server: bagian database (trigger `purge_owned_children`) lulus di project uji; Edge Function `delete-account` (03C-5) BELUM DIUJI.
-- [ ] Security Advisor dan daftar schema yang diekspos dicek di dashboard project uji — NEEDS USER ACTION (`KNOWN_ISSUES.md` H-01).
+- [ ] Security Advisor dan daftar schema yang diekspos dicek di dashboard project uji — NEEDS USER ACTION (`KNOWN_ISSUES.md` M-19).
+- [ ] Hak `service_role` untuk Edge Function diputuskan di 03C-5 (`KNOWN_ISSUES.md` M-20).
 
 ### 04 — Baseline test (H-08)
 - [ ] `flutter test` berjalan.
