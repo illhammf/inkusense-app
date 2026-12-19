@@ -4,7 +4,7 @@ Dibuat di Tahap 03C-1, diperbarui di Tahap 03C-1b (2026-12-19). Desain: `docs/DA
 
 **Status (2026-12-19):**
 - **Project uji Mumbai `kmjxxwxkfptksjvnqtjm`:** sepuluh migration dan seed sudah diterapkan. Uji skenario lulus 176 dari 176; Storage dan Edge Function BELUM DIUJI (`docs/DATABASE_RLS_MATRIX.md` bagian 6).
-- **Project Singapore `xiuxpanpxzmzljlggmeh`:** belum diterapkan (03C-2, menunggu persetujuan). Supabase CLI 3.7.0 dan `config.jsonc` sudah disiapkan. Perintahnya ada di bagian "Persiapan 03C-2" di bawah, dan **belum ada yang dijalankan**.
+- **Project Singapore `xiuxpanpxzmzljlggmeh`:** 10 migration dan seed diterapkan lewat Supabase CLI (03C-2, 2026-12-19). Uji RLS lulus 176/176, dan Security Advisor sama dengan Mumbai (dilaporkan pemilik project, tidak diverifikasi langsung oleh AI). Perintah yang dipakai ada di bagian "Persiapan 03C-2" di bawah.
 
 | Path | Isi |
 |---|---|
@@ -72,9 +72,9 @@ Bila perintah tulis timeout, **jangan langsung diulang**. Periksa dulu daftar mi
 
 Bila Supabase CLI kelak dipakai di project Mumbai, riwayat migration-nya harus diselaraskan lebih dulu (`supabase migration repair`), atau project uji dibuat ulang dari kosong.
 
-## Persiapan 03C-2: Supabase CLI ke Singapore — BELUM DIJALANKAN
+## Persiapan 03C-2: Supabase CLI ke Singapore — SUDAH DIJALANKAN (2026-12-19)
 
-**Jangan jalankan sebelum ada izin untuk 03C-2.** Semua perintah dan flag di bawah diambil dari `--help` Supabase CLI 3.7.0 yang terpasang (dibaca 2026-12-19), bukan dari ingatan. Bila versi CLI berubah, baca `--help`-nya lagi sebelum menjalankan.
+03C-2 sudah dijalankan pemilik project. Bagian ini disimpan sebagai catatan perintah. **Push dan seed berikutnya tetap butuh izin.** Semua perintah dan flag di bawah diambil dari `--help` Supabase CLI 3.7.0 yang terpasang (dibaca 2026-12-19), bukan dari ingatan. Bila versi CLI berubah, baca `--help`-nya lagi sebelum menjalankan.
 
 ### CLI yang terpasang
 

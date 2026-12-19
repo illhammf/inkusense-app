@@ -408,3 +408,22 @@ Project Singapore, kode aplikasi, dan `.env` tidak disentuh. Tidak ada staging, 
 ### Berikutnya
 - 03C-2 (Singapore lewat CLI) menunggu instruksi.
 - Pemilik project tetap perlu mengecek Security Advisor di dashboard project uji (M-19), atau memakai `supabase db advisors` setelah login.
+
+## 2026-12-19 — Tahap 03C-2: penerapan ke project Singapore (dilaporkan pemilik project)
+
+Dijalankan sendiri oleh pemilik project lewat Supabase CLI, mengikuti `supabase/README.md`. AI tidak menjalankan perintah apa pun ke Singapore dan tidak memverifikasinya langsung.
+
+**Hasil yang dilaporkan**
+- 10 migration dan seed diterapkan ke `xiuxpanpxzmzljlggmeh`.
+- Uji RLS: 176 dari 176 lulus.
+- Security Advisor sama dengan Mumbai.
+
+**Bukti tidak langsung di repository**
+- Perubahan 03C-1b sudah di-commit pemilik project (`08153ec`); working tree bersih.
+- `supabase/.temp/` (hasil `supabase link`) ada dan diabaikan Git.
+
+**Dokumen**
+- M-19 ditutup.
+- Status 03C-2 dicatat di roadmap, `DATABASE_IMPLEMENTATION_PLAN.md`, `DATABASE_DESIGN.md`, `DATABASE_RLS_MATRIX.md`, `DATABASE_SEED_PLAN.md`, `KNOWN_ISSUES.md` (H-01, M-19, L-10), dan `supabase/README.md`.
+
+**Berikutnya:** 03C-4a (profil anak dan riwayat di aplikasi). Rencana menunggu persetujuan.

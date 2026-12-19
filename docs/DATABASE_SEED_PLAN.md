@@ -1,6 +1,6 @@
 # InkuSense — Rencana Seed Kartu Komunikasi (dari mockup)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). **Ditulis sebagai `supabase/seed.sql` dan sudah diterapkan di project uji Mumbai `kmjxxwxkfptksjvnqtjm`** (bagian 6). Project Singapore belum. Tanpa gambar.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). **Ditulis sebagai `supabase/seed.sql` dan sudah diterapkan di project uji Mumbai `kmjxxwxkfptksjvnqtjm`** (bagian 6), lalu di project Singapore lewat Supabase CLI saat 03C-2 (dilaporkan pemilik project, tidak diverifikasi langsung oleh AI). Tanpa gambar.
 
 Sumber: `docs/tampilan_rancangan/` (4 layar). Struktur tabel: `DATABASE_DESIGN.md` bagian 6.3 dan 14.
 

@@ -1,6 +1,6 @@
 # InkuSense — Desain Database (Tahap 03A)
 
-Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). **Status: 10 migration v1 di `supabase/migrations/` (termasuk perbaikan review 03C-1b) sudah diterapkan dan diuji di project uji Mumbai `kmjxxwxkfptksjvnqtjm`. Project Singapore (`xiuxpanpxzmzljlggmeh`) masih kosong**; penerapannya menunggu persetujuan (03C-2). Hasil uji ada di `DATABASE_RLS_MATRIX.md` bagian 6. Keputusan di bagian 12; validasi di bagian 13; desain kartu di bagian 14 (keputusan 14.6 sudah dijawab). Bagian 12–14 **mengalahkan** isi bagian sebelumnya bila bertentangan. Bila dokumen ini berbeda dengan migration, yang berlaku adalah migration.
+Terakhir diperbarui: 2026-12-19 (Tahap 03C-1b). **Status: 10 migration v1 di `supabase/migrations/` (termasuk perbaikan review 03C-1b) sudah diterapkan dan diuji di project uji Mumbai `kmjxxwxkfptksjvnqtjm`. Sejak 03C-2, migration dan seed yang sama juga ada di project Singapore (`xiuxpanpxzmzljlggmeh`)**, diterapkan lewat Supabase CLI (2026-12-19, dilaporkan pemilik project, tidak diverifikasi langsung oleh AI). Hasil uji ada di `DATABASE_RLS_MATRIX.md` bagian 6. Keputusan di bagian 12; validasi di bagian 13; desain kartu di bagian 14 (keputusan 14.6 sudah dijawab). Bagian 12–14 **mengalahkan** isi bagian sebelumnya bila bertentangan. Bila dokumen ini berbeda dengan migration, yang berlaku adalah migration.
 
 Dokumen terkait: [DATABASE_ERD.md](DATABASE_ERD.md), [DATABASE_RLS_MATRIX.md](DATABASE_RLS_MATRIX.md), [DATABASE_IMPLEMENTATION_PLAN.md](DATABASE_IMPLEMENTATION_PLAN.md).
 
