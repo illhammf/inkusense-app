@@ -74,6 +74,7 @@ Catatan 2026-12-10: nomor 02 dan 03 ditukar mengikuti urutan pemilik proyek (aut
 - [ ] Jadwal massal dapat dihapus dan layar alarm muncul.
 - [ ] Alarm harian/mingguan berbunyi pada periode berikutnya (diuji di perangkat).
 - [x] Kegagalan simpan riwayat menampilkan pesan gagal dengan alasannya (H-02, dikerjakan di 03C-4a; belum diuji di perangkat).
+- [x] IsyaratKu: model SIBI/BISINDO ikut ter-bundle, gagal muat tampil di layar, dan ganti mode cepat aman (M-23, 2026-12-19; belum diuji di perangkat).
 
 ### 06 — Papan komunikasi (M-01, M-11)
 - [ ] Grid 3 kolom, 9 kartu terlihat, scroll vertikal, di minimal dua ukuran layar.

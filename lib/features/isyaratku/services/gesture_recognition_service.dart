@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
+import 'serial_latest_loader.dart';
+
 /// Hasil prediksi gesture/isyarat dari model MLP.
 class GestureResult {
   final String label;
@@ -98,6 +100,9 @@ class GestureRecognitionService {
   bool get isLoaded => _isLoaded;
   String _modelError = '';
 
+  /// Alasan pemuatan model terakhir gagal; kosong bila tidak ada.
+  String get modelError => _modelError;
+
   // Mode yang sedang aktif
   SignLanguageMode? _currentMode;
   SignLanguageMode? get currentMode => _currentMode;
@@ -121,7 +126,24 @@ class GestureRecognitionService {
 
   /// Load model untuk mode tertentu.
   /// Jumlah fitur ditentukan oleh konfigurasi mode (numHands × 63).
+  ///
+  /// Pemuatan berjalan satu per satu (tidak pernah bersamaan) dan mode yang
+  /// terakhir diminta yang menang: bila mode diganti cepat, pemuatan yang
+  /// sudah digantikan dilewati atau hasilnya dibuang. Mengembalikan `true`
+  /// hanya bila model [mode] benar-benar aktif.
   Future<bool> loadModelForMode(SignLanguageMode mode) async {
+    final outcome =
+        await _loader.run(mode, (isCurrent) => _loadModel(mode, isCurrent));
+    return outcome == LoadOutcome.loaded;
+  }
+
+  final SerialLatestLoader<SignLanguageMode> _loader =
+      SerialLatestLoader<SignLanguageMode>();
+
+  Future<bool> _loadModel(
+    SignLanguageMode mode,
+    bool Function() isCurrent,
+  ) async {
     // Jika mode yang sama sudah di-load, tidak perlu load ulang
     if (_isLoaded && _currentMode == mode) return true;
 
@@ -141,29 +163,30 @@ class GestureRecognitionService {
       return false;
     }
 
-    // Set jumlah fitur yang diharapkan berdasarkan konfigurasi mode
-    _expectedFeatures = config.expectedFeatures;
+    // Jumlah fitur yang diharapkan berdasarkan konfigurasi mode
+    final expectedFeatures = config.expectedFeatures;
     debugPrint(
-        '[ML-AUDIT] Mode: ${mode.name.toUpperCase()} | Expected features: $_expectedFeatures (${config.numHands} tangan)');
+        '[ML-AUDIT] Mode: ${mode.name.toUpperCase()} | Expected features: $expectedFeatures (${config.numHands} tangan)');
 
+    Interpreter? interpreter;
     try {
       // ===== STEP 1: Load TFLite Model =====
       debugPrint(
           '[ML-AUDIT] Step 1: Loading TFLite model for ${mode.name.toUpperCase()}...');
       debugPrint('[ML-AUDIT] Path: ${config.modelPath}');
-      _interpreter = await Interpreter.fromAsset(config.modelPath);
+      interpreter = await Interpreter.fromAsset(config.modelPath);
       debugPrint('[ML-AUDIT] ✓ TFLite model loaded successfully');
 
       // ===== STEP 2: Load Labels =====
       debugPrint('[ML-AUDIT] Step 2: Loading labels...');
       debugPrint('[ML-AUDIT] Path: ${config.labelsPath}');
       final labelsRaw = await rootBundle.loadString(config.labelsPath);
-      _labels = labelsRaw
+      final labels = labelsRaw
           .split('\n')
           .map((line) => line.trim())
           .where((line) => line.isNotEmpty)
           .toList();
-      debugPrint('[ML-AUDIT] ✓ Labels loaded: ${_labels.length} kelas → $_labels');
+      debugPrint('[ML-AUDIT] ✓ Labels loaded: ${labels.length} kelas → $labels');
 
       // ===== STEP 3: Load Scaler Parameters =====
       debugPrint('[ML-AUDIT] Step 3: Loading scaler params...');
@@ -171,23 +194,36 @@ class GestureRecognitionService {
       final scalerRaw = await rootBundle.loadString(config.scalerPath);
       final scalerJson = jsonDecode(scalerRaw) as Map<String, dynamic>;
 
-      _dataMin = (scalerJson['data_min'] as List<dynamic>)
+      final dataMin = (scalerJson['data_min'] as List<dynamic>)
           .map((e) => (e as num).toDouble())
           .toList();
-      _dataMax = (scalerJson['data_max'] as List<dynamic>)
+      final dataMax = (scalerJson['data_max'] as List<dynamic>)
           .map((e) => (e as num).toDouble())
           .toList();
       debugPrint(
-          '[ML-AUDIT] ✓ Scaler loaded: min=${_dataMin.length} values, max=${_dataMax.length} values');
+          '[ML-AUDIT] ✓ Scaler loaded: min=${dataMin.length} values, max=${dataMax.length} values');
 
       // ===== STEP 4: Validasi =====
-      if (_dataMin.length != _expectedFeatures ||
-          _dataMax.length != _expectedFeatures) {
-        throw Exception('Scaler length mismatch! Expected $_expectedFeatures, '
-            'got min=${_dataMin.length}, max=${_dataMax.length}');
+      if (dataMin.length != expectedFeatures ||
+          dataMax.length != expectedFeatures) {
+        throw Exception('Scaler length mismatch! Expected $expectedFeatures, '
+            'got min=${dataMin.length}, max=${dataMax.length}');
       }
-      debugPrint('[ML-AUDIT] ✓ Validation passed: $_expectedFeatures features');
+      debugPrint('[ML-AUDIT] ✓ Validation passed: $expectedFeatures features');
 
+      // Pengguna sudah memilih mode lain selama memuat: hasil ini dibuang.
+      if (!isCurrent()) {
+        interpreter.close();
+        debugPrint(
+            '[ML-AUDIT] ${mode.name.toUpperCase()} dibuang: mode sudah diganti');
+        return false;
+      }
+
+      _interpreter = interpreter;
+      _labels = labels;
+      _dataMin = dataMin;
+      _dataMax = dataMax;
+      _expectedFeatures = expectedFeatures;
       _isLoaded = true;
       _modelError = '';
       _currentMode = mode;
@@ -195,6 +231,7 @@ class GestureRecognitionService {
           '[ML-AUDIT] ===== ${mode.name.toUpperCase()} ML ASSETS LOADED SUCCESSFULLY =====');
       return true;
     } catch (e) {
+      interpreter?.close();
       _modelError = e.toString();
       if (_modelError.startsWith('Exception: ')) {
         _modelError = _modelError.substring(11);

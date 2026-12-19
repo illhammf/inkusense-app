@@ -67,4 +67,12 @@ flutter:
     - .env
     - assets/audio/
     - assets/images/
-    - assets/ml/
+    # Model IsyaratKu didaftarkan per file: entri folder seperti assets/ml/
+    # tidak menyertakan isi subfolder. hand_landmarker.task di subfolder ini
+    # tidak dipakai; plugin hand_landmarker memakai salinan di aset Android-nya.
+    - assets/ml/Sibi/inkusense_SIBI.tflite
+    - assets/ml/Sibi/labels_SIBI.txt
+    - assets/ml/Sibi/scaler_params_SIBI.json
+    - assets/ml/Bisindo/inkusense_Bisindo.tflite
+    - assets/ml/Bisindo/labels_Bisindo.txt
+    - assets/ml/Bisindo/scaler_params_Bisindo.json

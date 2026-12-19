@@ -6,6 +6,9 @@ import '../services/gesture_recognition_service.dart';
 import '../services/landmark_service.dart';
 import '../services/tts_service.dart';
 
+/// Status model TFLite untuk mode yang sedang dipilih.
+enum ModelStatus { loading, ready, failed }
+
 class IsyaratKuProvider extends ChangeNotifier {
   final DictionaryService _dictionaryService = DictionaryService();
   final GestureRecognitionService _gestureService = GestureRecognitionService();
@@ -18,6 +21,10 @@ class IsyaratKuProvider extends ChangeNotifier {
   List<String> _suggestions = [];
   String _sentence = '';
   bool _isSaving = false;
+  ModelStatus _modelStatus = ModelStatus.loading;
+  String? _modelMessage;
+  bool _disposed = false;
+  int _loadRequest = 0;
   
   Timer? _clearTimer;
   
@@ -55,7 +62,18 @@ class IsyaratKuProvider extends ChangeNotifier {
   List<String> get suggestions => _suggestions;
   String get sentence => _sentence;
   bool get isSaving => _isSaving;
-  bool get isModelLoaded => _gestureService.isLoaded;
+  bool get isModelLoaded => _modelReadyForCurrentMode;
+  ModelStatus get modelStatus => _modelStatus;
+
+  /// Pesan untuk layar bila model belum siap (memuat atau gagal).
+  String? get modelMessage => _modelMessage;
+
+  /// Nama mode untuk ditampilkan ("SIBI"/"BISINDO").
+  String get modeName => signModeFor(isSibi: _isSibi);
+
+  bool get _modelReadyForCurrentMode =>
+      _gestureService.isLoaded &&
+      _gestureService.currentMode == currentSignLanguageMode;
 
   /// Apakah mode saat ini memiliki model ML yang tersedia.
   bool get isCurrentModeAvailable => SignLanguageAssetConfig.isAvailable(
@@ -78,11 +96,45 @@ class IsyaratKuProvider extends ChangeNotifier {
   }
 
   /// Mengkonfigurasi seluruh pipeline sesuai mode yang sedang aktif.
+  /// Bila mode diganti selama memuat, hasil untuk mode lama diabaikan:
+  /// status mengikuti mode yang terakhir dipilih.
   Future<void> _configureForCurrentMode() async {
+    final request = ++_loadRequest;
     final mode = currentSignLanguageMode;
     _landmarkService.configureForMode(mode);
+    if (_modelStatus != ModelStatus.loading || _modelMessage != null) {
+      _modelStatus = ModelStatus.loading;
+      _modelMessage = null;
+      notifyListeners();
+    }
+
     await _gestureService.loadModelForMode(mode);
+    // Hanya permintaan terakhir yang boleh mengubah status.
+    if (_disposed || request != _loadRequest) return;
+
+    if (_modelReadyForCurrentMode) {
+      _modelStatus = ModelStatus.ready;
+      _modelMessage = null;
+    } else {
+      _modelStatus = ModelStatus.failed;
+      _modelMessage = _failureMessage(mode);
+    }
+    notifyListeners();
   }
+
+  String _failureMessage(SignLanguageMode mode) {
+    final name = mode.name.toUpperCase();
+    if (!SignLanguageAssetConfig.isAvailable(mode)) {
+      return 'Model $name belum tersedia, jadi huruf belum bisa dikenali.';
+    }
+    final detail = _gestureService.modelError.trim();
+    return 'Model $name gagal dimuat, jadi huruf belum bisa dikenali. '
+        'Ketuk Coba lagi, atau tutup lalu buka IsyaratKu.'
+        '${detail.isEmpty ? '' : '\nDetail: $detail'}';
+  }
+
+  /// Memuat ulang model untuk mode yang sedang dipilih.
+  Future<void> retryModel() => _configureForCurrentMode();
 
   // Mode Toggle
   void setMode(bool isSibiMode) {
@@ -133,7 +185,16 @@ class IsyaratKuProvider extends ChangeNotifier {
   /// - SIBI → predict() + stabilisasi sederhana (logika lama, TIDAK DIUBAH)
   /// - BISINDO → predictRaw() + BisindoPostProcessor
   void processLandmarks(List<double> landmarks) {
-    if (!isCurrentModeAvailable || !_gestureService.isLoaded) {
+    if (_disposed) return;
+    if (!isCurrentModeAvailable || !_modelReadyForCurrentMode) {
+      // Model belum siap: tidak ada yang bisa diprediksi. Alasannya tampil
+      // di layar lewat [modelStatus]/[modelMessage]. Bila status masih
+      // "siap" (model dibongkar di luar provider ini), laporkan sekarang.
+      if (_modelStatus == ModelStatus.ready) {
+        _modelStatus = ModelStatus.failed;
+        _modelMessage = _failureMessage(currentSignLanguageMode);
+        notifyListeners();
+      }
       return;
     }
 
@@ -343,8 +404,17 @@ class IsyaratKuProvider extends ChangeNotifier {
     }
   }
 
+  /// Pemuatan model dan simpan riwayat bisa selesai setelah layar ditutup;
+  /// saat itu listener tidak boleh diberi tahu lagi.
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _clearTimer?.cancel();
     super.dispose();
   }

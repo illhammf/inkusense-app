@@ -503,3 +503,51 @@ Rencana disetujui dengan koreksi 1–7. Database, migration, `.env`, papan Simbo
 ### Berikutnya
 - Uji manual di HP (di atas) — NEEDS USER ACTION.
 - Sisa 03C-4 (papan SimbolKu/konten, jadwal ke `schedules`) dan 03C-5 (hapus akun) menunggu instruksi.
+
+## 2026-12-19 — Perbaikan IsyaratKu: model tidak termuat
+
+Laporan dari HP: tangan terdeteksi, tetapi huruf selalu "-" dan inferensi 0 µs. Logika prediksi, ambang, dan stabilisasi tidak diubah. Tidak ada file yang dihapus. Tidak ada staging, commit, atau push.
+
+### Penyebab
+`pubspec.yaml` hanya mendaftarkan `assets/ml/`. Entri folder Flutter tidak menyertakan isi subfolder, sehingga model, label, dan scaler di `assets/ml/Sibi/` dan `assets/ml/Bisindo/` tidak ikut ter-bundle. `Interpreter.fromAsset` gagal, dan `processLandmarks` keluar diam-diam karena model belum siap. Test aset baru mereproduksinya: keempat test path gagal dengan "tidak terdaftar" sebelum `pubspec.yaml` diubah.
+
+### Yang dikerjakan
+1. **Aset.** Enam file didaftarkan satu per satu: `.tflite`, label, dan scaler untuk SIBI dan BISINDO. `hand_landmarker.task` tidak didaftarkan karena tidak dipakai lewat aset Flutter. Plugin memuat `hand_landmarker.task` dari aset Android-nya (`MyHandLandmarker.kt`, `setModelAssetPath`). Lihat `KNOWN_ISSUES.md` L-11.
+2. **Pesan di layar.**
+   - `ModelStatusBanner` baru ditempatkan di bawah kamera. Isinya "Memuat model SIBI…" saat memuat, atau kotak merah "Model SIBI gagal dimuat…" beserta detail galat dan tombol "Coba lagi".
+   - Pesan untuk mode yang belum punya model: "belum tersedia".
+3. **Ganti mode cepat.**
+   - `SerialLatestLoader` menjalankan pemuatan satu per satu. Permintaan yang sudah digantikan sebelum mulai dilewati.
+   - Pemuatan yang sedang berjalan hanya dipasang bila modenya masih yang terakhir dipilih; kalau tidak, interpreternya ditutup.
+   - Di provider, hanya permintaan terakhir yang boleh mengubah status.
+   - `processLandmarks` juga memastikan model yang aktif sesuai mode yang dipilih.
+4. **Setelah dispose.** `notifyListeners` diabaikan setelah provider di-dispose. Ini berlaku ketika pemuatan model atau simpan riwayat selesai setelah pengguna keluar.
+5. **Test aset.** `ml_assets_test` memastikan setiap path di `SignLanguageAssetConfig` terdaftar di `AssetManifest` dan bisa dibaca dari `rootBundle`. Test juga memastikan label tidak kosong, panjang scaler sama dengan jumlah fitur, dan `hand_landmarker.task` tidak ikut ter-bundle.
+
+### Hasil uji
+- `flutter analyze`: 51 info, semuanya `deprecated_member_use` di kode lama. Tidak ada error atau warning. Kode keluar 1 karena info dianggap fatal secara bawaan; dengan `--no-fatal-infos` kode keluar 0 (`KNOWN_ISSUES.md` L-07).
+- `flutter test`: **171/171 lulus** (sebelumnya 149). File test baru di `test/isyaratku/`:
+  - `ml_assets_test`: 7 test;
+  - `serial_latest_loader_test`: 5 test;
+  - `isyaratku_provider_test`: 10 test.
+- Di `flutter test` (Linux), pustaka native TFLite tidak tersedia, sehingga pemuatan model selalu gagal. Ini dipakai untuk menguji jalur gagal. Jalur berhasil (model benar-benar dipasang, termasuk pembuangan hasil mode lama di dalam service) hanya bisa dibuktikan di HP.
+- Uji mutasi, satu per satu lalu dipulihkan. Semuanya tertangkap test:
+  - aset per file dikembalikan ke `assets/ml/`;
+  - guard dispose dihapus;
+  - cek "permintaan terakhir" di provider dihapus;
+  - status gagal tidak diisi;
+  - loader tidak melewati permintaan lama;
+  - loader tanpa cek mode terakhir;
+  - loader tanpa antrean.
+
+### Langkah uji manual di HP
+1. Buka IsyaratKu (SIBI). Sebentar tampil "Memuat model SIBI…", lalu hilang. Tidak ada kotak merah.
+2. Tunjukkan huruf SIBI. Huruf muncul (bukan "-"), dan angka µs di pojok kamera lebih dari 0.
+3. Ganti ke BISINDO, tunggu "Memuat model BISINDO…" hilang, lalu tunjukkan huruf dengan dua tangan.
+4. Ketuk SIBI/BISINDO bergantian dengan cepat beberapa kali, berhenti di satu mode. Setelah selesai memuat, mode yang terakhir dipilih yang aktif, dan huruf yang dikenali sesuai mode itu.
+5. Buka IsyaratKu lalu segera tekan kembali sebelum model selesai dimuat. Tidak ada crash.
+6. Susun kalimat, tekan simpan, lalu segera kembali. Tidak ada crash.
+7. Bila kotak merah muncul, catat teks "Detail", lalu coba ketuk "Coba lagi".
+
+### Berikutnya
+- Uji manual di HP (di atas) — NEEDS USER ACTION.

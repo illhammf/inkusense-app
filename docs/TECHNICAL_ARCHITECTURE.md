@@ -177,6 +177,19 @@ Tidak ada bundled content: pada instalasi pertama tanpa jaringan, SimbolKu dan I
 
 Kamera (`ResolutionPreset.medium`) → `LandmarkService` (MediaPipe, GPU lalu CPU; 1 tangan SIBI = 63 fitur, 2 tangan BISINDO = 126) → `GestureRecognitionService` (TFLite + min-max scaler, ambang 0,70) → stabil 10 frame → huruf → kalimat → TTS. Post-processor BISINDO dinonaktifkan sementara (TODO). Pemrosesan di perangkat; akurasi model UNKNOWN.
 
+**Aset model.** `pubspec.yaml` mendaftarkan 6 file satu per satu: `.tflite`, label, dan scaler untuk SIBI dan BISINDO, sesuai `SignLanguageAssetConfig`. Entri folder `assets/ml/` tidak dipakai karena tidak menyertakan isi subfolder. `hand_landmarker.task` tidak didaftarkan: plugin `hand_landmarker` memuat salinan di aset Android-nya sendiri. `test/isyaratku/ml_assets_test.dart` memastikan setiap path di konfigurasi ada di bundle dan bisa dibaca.
+
+**Pemuatan model.**
+- `loadModelForMode` lewat `SerialLatestLoader`: tidak pernah ada dua pemuatan yang berjalan bersamaan. Permintaan yang sudah digantikan sebelum mulai dilewati. Pemuatan yang sedang berjalan hanya dipasang bila modenya masih yang terakhir diminta; kalau tidak, interpreternya ditutup.
+- Model, label, dan scaler dimuat ke variabel lokal dan baru dipasang bersamaan setelah valid.
+
+**Status di layar.**
+- `IsyaratKuProvider.modelStatus` bernilai `loading`, `ready`, atau `failed`.
+- Hanya permintaan pemuatan terakhir yang boleh mengubah status.
+- `ModelStatusBanner` di bawah kamera menampilkan "Memuat model …", atau pesan gagal beserta tombol "Coba lagi" (`retryModel`).
+- `processLandmarks` tidak memproses landmark bila model untuk mode aktif belum siap. Prediksi, ambang, dan stabilisasi tidak berubah.
+- Setelah provider di-dispose, `notifyListeners` diabaikan. Ini mencegah error ketika pemuatan model atau penyimpanan riwayat selesai setelah layar ditutup.
+
 ## 9. Konfigurasi Android
 
 | Item | Nilai |

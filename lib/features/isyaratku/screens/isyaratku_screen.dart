@@ -11,6 +11,7 @@ import '../widgets/camera_preview_box.dart';
 
 import '../widgets/detected_letter_card.dart';
 import '../widgets/isyarat_mode_toggle.dart';
+import '../widgets/model_status_banner.dart';
 import '../widgets/read_aloud_button.dart';
 import '../widgets/sentence_builder_card.dart';
 import '../widgets/suggestion_chips_list.dart';
@@ -199,6 +200,14 @@ class _IsyaratkuScreenContent extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+
+              // Status model: tanpa ini huruf "-" tampak seperti hasil deteksi.
+              ModelStatusBanner(
+                status: provider.modelStatus,
+                modeName: provider.modeName,
+                message: provider.modelMessage,
+                onRetry: provider.retryModel,
               ),
               const SizedBox(height: 16),
 
